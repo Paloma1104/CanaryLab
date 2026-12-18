@@ -17,10 +17,11 @@ Waiting on user to: (1) confirm Step 0.5.1 Kaggle prerequisites & report weekly 
 - **`num_ctx`:** 8192 (all runs, all models, all stages)
 - **Temperature / seed / repeats:** 0 / 1234 / 3
 - **World "today":** Thursday `2026-03-12` 10:00
-- **Git commit:** `217100a253b45b9926185627d06defe7cbf563e6` (code pinned for Phase 0.5 smoke test)
+- **Kaggle compute:** 30 hours/week GPU quota, `GPU T4 x2` offered (pinned to single GPU 0 via `CUDA_VISIBLE_DEVICES=0`)
+- **Git commit:** `217100a253b45b9926185627d06defe7cbf563e6` (backend code pinned for Phase 0.5 smoke test)
 
 ## Open questions
-- **Step 0.5.1 (pending user reply):** Confirm Kaggle prerequisites (phone-verified account, GPU + Internet enabled, `GROQ_API_KEY` & `GITHUB_TOKEN` secrets set) and report current weekly GPU quota, maximum session length, and GPU types offered.
+- **Step 0.5.1 (partially answered):** User confirmed 30-hour/week GPU quota, `GPU T4 x2`, `GROQ_API_KEY` and `GITHUB_TOKEN` configured; still need max single-session length (if shown) when reporting back.
 - **Step 0.5.5 (pending Kaggle run):** Waiting for `canarylab_out.zip` from Kaggle smoke test (`smoke_test.jsonl` + `session-meta.json`) in `results/incoming/`.
 
 ## Decisions log
@@ -31,6 +32,14 @@ Waiting on user to: (1) confirm Step 0.5.1 Kaggle prerequisites & report weekly 
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-18 22:31] Phase 0.5, Step 0.5.5 (fix) - Fix Kaggle Cell 5 venv import & record quota
+- Did: Recorded Kaggle quota (30 hrs/week, `GPU T4 x2`). Fixed Cell 5 in `kaggle/canarylab_runner.ipynb` so `get_model_digest` executes inside `uv run python` (where `ollama` is installed) instead of Kaggle's system Python kernel.
+- Files: `kaggle/canarylab_runner.ipynb`, `CONTEXT.md`
+- Why: Kaggle Cell 5 failed with `ModuleNotFoundError: No module named 'ollama'` because dependencies are installed in `backend/.venv` via `uv sync`.
+- Verified: Verified valid JSON structure of `kaggle/canarylab_runner.ipynb`; local `pytest` and `ruff` unchanged (5 passed).
+- Issues: Cell 5 ran in system kernel instead of `uv` venv; resolved.
+- Next: Push updated notebook to `main` and have user re-upload/re-run `kaggle/canarylab_runner.ipynb` for Step 0.5.5 smoke test.
 
 ### [2026-12-18 21:29] Phase 0.5, Step 0.5.4 - Kaggle Run Card for Phase 0.5 Smoke Test
 - Did: Pinned `COMMIT = '217100a253b45b9926185627d06defe7cbf563e6'` in `kaggle/canarylab_runner.ipynb`, wrote the Smoke Test Kaggle Run Card below, and prepared `main` for push.
