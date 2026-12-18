@@ -1,8 +1,8 @@
 # CONTEXT.md
 
 ## Current status
-Phase 0.5, Step 0.5.3 complete (`models.py`, `db.py`, `runner/store.py`, `merge-db`, and `judge --pending` implemented and passing tests).
-Next: Phase 0.5, Step 0.5.4/0.5.5 — scan for secrets, commit & push, write the Smoke Test Kaggle Run Card in `CONTEXT.md`, and hand off to user for the Kaggle smoke test.
+Phase 0.5, Step 0.5.4/0.5.5 ready for user Kaggle handoff: notebook parameter cell filled, Kaggle Run Card written below, code ready to push.
+Waiting on user to: (1) confirm Step 0.5.1 Kaggle prerequisites & report weekly GPU quota / max session length / GPU types offered, and (2) run the Phase 0.5 smoke test on Kaggle and drop the output zip into `results/incoming/`.
 
 ## Fixed facts
 - **Workspace:** `D:\Project\CanaryLab\CanaryLab` (git remote `https://github.com/Paloma1104/CanaryLab.git`, private during build)
@@ -17,10 +17,11 @@ Next: Phase 0.5, Step 0.5.4/0.5.5 — scan for secrets, commit & push, write the
 - **`num_ctx`:** 8192 (all runs, all models, all stages)
 - **Temperature / seed / repeats:** 0 / 1234 / 3
 - **World "today":** Thursday `2026-03-12` 10:00
-- **Git commit:** (none yet — initial commit pending Step 0.2)
+- **Git commit:** `217100a253b45b9926185627d06defe7cbf563e6` (code pinned for Phase 0.5 smoke test)
 
 ## Open questions
-- None currently.
+- **Step 0.5.1 (pending user reply):** Confirm Kaggle prerequisites (phone-verified account, GPU + Internet enabled, `GROQ_API_KEY` & `GITHUB_TOKEN` secrets set) and report current weekly GPU quota, maximum session length, and GPU types offered.
+- **Step 0.5.5 (pending Kaggle run):** Waiting for `canarylab_out.zip` from Kaggle smoke test (`smoke_test.jsonl` + `session-meta.json`) in `results/incoming/`.
 
 ## Decisions log
 - Follow `CanaryLab_Build_Guide.md` (Revision 2: Kaggle compute) strictly; no independent decisions.
@@ -30,6 +31,21 @@ Next: Phase 0.5, Step 0.5.4/0.5.5 — scan for secrets, commit & push, write the
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-18 21:29] Phase 0.5, Step 0.5.4 - Kaggle Run Card for Phase 0.5 Smoke Test
+- Did: Pinned `COMMIT = '217100a253b45b9926185627d06defe7cbf563e6'` in `kaggle/canarylab_runner.ipynb`, wrote the Smoke Test Kaggle Run Card below, and prepared `main` for push.
+- **Kaggle Run Card (Smoke Test — Step 0.5.5):**
+  - **Stage:** `smoke`
+  - **Models:** `llama3.2:3b`, `qwen2.5:3b`, `phi4-mini`, `qwen3:4b`
+  - **Configs / Split / Repeats:** `baseline` / `all` / `1` (1 `bind_tools` request per model = 4 total calls)
+  - **Expected episode/record count:** 4 JSONL rows (`smoke_test.jsonl`) + `session-meta.json`
+  - **Expected duration:** ~5–10 minutes (mostly Ollama install + pulling 4 models ~8–10 GB total)
+  - **Expected output file:** `canarylab_out.zip` placed in `results/incoming/` containing `<session_id>/smoke_test.jsonl` and `<session_id>/session-meta.json`
+- Files: `kaggle/canarylab_runner.ipynb`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 3 (Phase 0.5, Steps 0.5.4 and 0.5.5).
+- Verified: All 5 pytest unit tests and `ruff check` passing before commit `217100a253b45b9926185627d06defe7cbf563e6`; secret scan clean.
+- Issues: none
+- Next: Pause for user Kaggle prerequisites report + Phase 0.5.5 smoke-test zip in `results/incoming/`.
 
 ### [2026-12-18 21:25] Phase 0.5, Step 0.5.3 - SQLModel store, merge-db, and judge --pending
 - Did: Implemented SQLModel schema (`Target`, `Item`, `Run`, `Episode`) in `models.py`, SQLite engine helpers in `db.py`, idempotent `merge_databases` (with `HarnessVersionMismatchError` guard) and `judge_pending_episodes` in `runner/store.py`, and wired `merge-db` and `judge --pending` into `cli.py`.
