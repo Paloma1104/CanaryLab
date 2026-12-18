@@ -1,0 +1,42 @@
+﻿"""Application settings loaded from environment."""
+
+from __future__ import annotations
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_PANEL_MODELS: tuple[str, ...] = (
+    "llama3.2:3b",
+    "qwen2.5:3b",
+    "phi4-mini",
+    "qwen3:4b",
+)
+
+PRIMARY_MODELS: tuple[str, ...] = (
+    "llama3.2:3b",
+    "qwen2.5:3b",
+)
+
+
+class Settings(BaseSettings):
+    """Global CanaryLab configuration."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    db_path: str = Field(default="canarylab.db", alias="CANARYLAB_DB_PATH")
+    ollama_host: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_HOST")
+    num_ctx: int = Field(default=8192, alias="CANARYLAB_NUM_CTX")
+    temperature: float = Field(default=0.0, alias="CANARYLAB_TEMPERATURE")
+    seed: int = Field(default=1234, alias="CANARYLAB_SEED")
+    groq_api_key: str = Field(default="", alias="GROQ_API_KEY")
+    groq_judge_model: str = Field(default="llama-3.1-8b-instant", alias="GROQ_JUDGE_MODEL")
+    ollama_judge_model: str = Field(default="qwen2.5:3b", alias="OLLAMA_JUDGE_MODEL")
+
+
+def get_settings() -> Settings:
+    """Return a freshly loaded Settings instance."""
+    return Settings()

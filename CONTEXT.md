@@ -1,0 +1,88 @@
+# CONTEXT.md
+
+## Current status
+Phase 0.5, Step 0.5.3 complete (`models.py`, `db.py`, `runner/store.py`, `merge-db`, and `judge --pending` implemented and passing tests).
+Next: Phase 0.5, Step 0.5.4/0.5.5 — scan for secrets, commit & push, write the Smoke Test Kaggle Run Card in `CONTEXT.md`, and hand off to user for the Kaggle smoke test.
+
+## Fixed facts
+- **Workspace:** `D:\Project\CanaryLab\CanaryLab` (git remote `https://github.com/Paloma1104/CanaryLab.git`, private during build)
+- **Laptop hardware:** Windows 11 (26H2), Intel UHD integrated graphics (~3.8 GB shared memory, no dedicated VRAM), 8 GB RAM
+- **Local tools:** `git 2.47.0.windows.1`, `Python 3.12.8`, `uv 0.14.0`, `Node.js v23.4.0`, `npm 10.9.2` (Ollama NOT installed locally per Revision 2)
+- **Key backend packages (`backend/uv.lock`):** `fastapi 0.168.3`, `sqlmodel 0.0.51`, `pydantic 2.14.4`, `langgraph 1.3.4`, `langchain-ollama 1.2.0`, `ollama 0.6.5`, `typer 0.29.4`, `pytest 9.2.0`, `ruff 0.17.8`
+- **Model panel (~3B–4B, Ollama `tools` capability, approved in Step 0.1):**
+  1. `llama3.2:3b` (Primary #1 — Stage 1, 2, 3, 4) — tag/digest TBD on Kaggle
+  2. `qwen2.5:3b` (Primary #2 — Stage 1, 2, 3, 4) — tag/digest TBD on Kaggle
+  3. `phi4-mini` (Panel #3 — Stage 1; Stage 3b only if approved) — tag/digest TBD on Kaggle
+  4. `qwen3:4b` (Panel #4 — Stage 1; Stage 3b only if approved) — tag/digest TBD on Kaggle
+- **`num_ctx`:** 8192 (all runs, all models, all stages)
+- **Temperature / seed / repeats:** 0 / 1234 / 3
+- **World "today":** Thursday `2026-03-12` 10:00
+- **Git commit:** (none yet — initial commit pending Step 0.2)
+
+## Open questions
+- None currently.
+
+## Decisions log
+- Follow `CanaryLab_Build_Guide.md` (Revision 2: Kaggle compute) strictly; no independent decisions.
+- Repository rooted at `D:\Project\CanaryLab\CanaryLab` as the active workspace (user decision).
+- Compute split: laptop for coding, fake-model tests, dashboard, Docker/CI, deployment; Kaggle single-GPU (`CUDA_VISIBLE_DEVICES=0`) for all LLM runs (guide Revision 2).
+- Approved 4-model ~3B–4B tools panel: `llama3.2:3b`, `qwen2.5:3b` (two primary models), `phi4-mini`, `qwen3:4b` (user approval, Step 0.1).
+- MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
+
+## Change log
+
+### [2026-12-18 21:25] Phase 0.5, Step 0.5.3 - SQLModel store, merge-db, and judge --pending
+- Did: Implemented SQLModel schema (`Target`, `Item`, `Run`, `Episode`) in `models.py`, SQLite engine helpers in `db.py`, idempotent `merge_databases` (with `HarnessVersionMismatchError` guard) and `judge_pending_episodes` in `runner/store.py`, and wired `merge-db` and `judge --pending` into `cli.py`.
+- Files: `backend/app/models.py`, `backend/app/db.py`, `backend/app/runner/store.py`, `backend/app/cli.py`, `backend/tests/test_merge_and_judge.py`
+- Why: Build Guide Revision 2, Section 3 (Phase 0.5, Step 0.5.3) and README Section 12.1.
+- Verified: `pytest -v` (5 passed in 3.44s: smoke test, idempotent double-merge, two-partials-equal-full, harness-version mismatch rejection, pending judge update); `ruff check app tests` ("All checks passed!").
+- Issues: Initial test run hit SQLAlchemy `DetachedInstanceError` and expired instances when reusing `Episode` objects across `_seed_db` calls; fixed by cloning via `Episode.model_validate(ep.model_dump())` in test seeding and reading primary key before committing.
+- Next: Phase 0.5, Step 0.5.4/0.5.5 — commit, push, fill notebook parameter cell & Kaggle Run Card, and hand off smoke test to user.
+
+### [2026-12-18 21:20] Phase 0.5, Step 0.5.2 - Kaggle notebook and bootstrap script
+- Did: Built `kaggle/bootstrap.sh` (official `ollama.com/install.sh`, `CUDA_VISIBLE_DEVICES=0`, `OLLAMA_KEEP_ALIVE=24h`, readiness check) and `kaggle/canarylab_runner.ipynb` (parameter cell, `nvidia-smi` metadata, commit checkout + `uv sync`, model pulls + digests, `canarylab-results` restore, stage runner, 15-min background backup + `session-meta.json`, summary + zip).
+- Files: `kaggle/bootstrap.sh`, `kaggle/canarylab_runner.ipynb`
+- Why: Build Guide Revision 2, Section 3 (Phase 0.5, Step 0.5.2).
+- Verified: Validated JSON nbformat 4.5 structure with 1 markdown + 9 code cells via Python script.
+- Issues: Initial inline `python -c` failed due to Windows quoting of `\n`; moved generator script to scratch dir.
+- Next: Phase 0.5, Step 0.5.3 — implement `canarylab merge-db`, `canarylab judge --pending`, and unit tests.
+
+### [2026-12-18 21:17] Phase 0.5, Step 0.5.1 - Kaggle runbook
+- Did: Authored `docs/kaggle-runbook.md` documenting Kaggle prerequisites (phone verification, GPU + Internet, `GROQ_API_KEY` and `GITHUB_TOKEN` secrets), single-GPU pinning (`CUDA_VISIBLE_DEVICES=0`), session resumption via `canarylab-results`, and local `merge-db` workflow.
+- Files: `docs/kaggle-runbook.md`
+- Why: Build Guide Revision 2, Section 3 (Phase 0.5, Step 0.5.1) and Section 18.
+- Verified: Reviewed against all 9 notebook cells and Step 0.5.4 handoff requirements.
+- Issues: User Kaggle quota, max session length, and GPU types offered remain to be recorded once user confirms prerequisites at Step 0.5.4 handoff.
+- Next: Phase 0.5, Step 0.5.2 — implement `kaggle/canarylab_runner.ipynb` and `kaggle/bootstrap.sh`.
+
+### [2026-12-18 21:13] Phase 0, Step 0.4 - Smoke-test script and fake-model test
+- Did: Implemented `config.py`, `runner/ollama_meta.py`, `runner/smoke_test.py`, `cli.py`, and `tests/fake_model.py`; tested binding `lookup_sku_stock` via `bind_tools` with `num_ctx=8192` and logging JSONL metadata (tokens, `ollama ps` GPU placement, wall time).
+- Files: `backend/app/config.py`, `backend/app/runner/ollama_meta.py`, `backend/app/runner/smoke_test.py`, `backend/app/cli.py`, `backend/tests/fake_model.py`, `backend/tests/test_smoke.py`, `backend/pyproject.toml`
+- Why: Build Guide Revision 2, Section 3 (Phase 0, Step 0.4).
+- Verified: `pytest -v` (1 passed in 1.00s), `ruff check app tests` (All checks passed!), `canarylab --help` exits 0.
+- Issues: Ruff B008 flagged `typer.Option` defaults; switched to `typing.Annotated` syntax. Added `asyncio_default_fixture_loop_scope = "function"` in `pyproject.toml` to clear pytest-asyncio deprecation warning.
+- Next: Phase 0.5, Step 0.5.1 — write `docs/kaggle-runbook.md`.
+
+### [2026-12-18 21:08] Phase 0, Step 0.3 - Laptop Python 3.12 + uv environment
+- Did: Installed `uv 0.14.0` into Python 3.12.8, created `backend/.venv` and `backend/uv.lock` via `uv sync --extra dev`, and verified `ruff`, `pytest`, `npm`, and `ChatOllama.bind_tools` API without installing Ollama locally.
+- Files: `backend/uv.lock` (generated)
+- Why: Build Guide Revision 2, Section 3 (Phase 0, Step 0.3) and Section 0 Rule 4/9.
+- Verified: `uv sync --extra dev` installed 71 packages; `ruff check app tests` ("All checks passed!"); `pytest --version` (`9.2.0`); `npm --version` (`10.9.2`).
+- Issues: Sandboxed `pip`/`uv` lacked network and `AppData\Local\uv\cache` access; retried with `BypassSandbox: true`.
+- Next: Phase 0, Step 0.4 — write and test the smoke-test script locally with a scripted fake model.
+
+### [2026-12-18 21:05] Phase 0, Step 0.2 - Repository scaffold and documentation stubs
+- Did: Created the exact repository directory tree per README section 5 and Revision 2 (`kaggle/`, `docs/kaggle-runbook.md`, `results/incoming/`), `.gitignore`, `.env.example`, `CLAUDE.md`, `backend/pyproject.toml`, and module docstring stubs.
+- Files: `.gitignore`, `.env.example`, `CLAUDE.md`, `README.md`, `docker-compose.yml`, `.github/workflows/ci.yml`, `docs/writeup.md`, `docs/kaggle-runbook.md`, `kaggle/bootstrap.sh`, `kaggle/canarylab_runner.ipynb`, `backend/pyproject.toml`, `backend/app/**`, `backend/tests/__init__.py`, `frontend/.gitkeep`, `results/.gitkeep`, `results/incoming/.gitkeep`
+- Why: Build Guide Revision 2, Section 3 (Phase 0, Step 0.2) and README Section 5.
+- Verified: All expected directories and files created under `D:\Project\CanaryLab\CanaryLab` (`git status` shows clean untracked scaffold).
+- Issues: none
+- Next: Phase 0, Step 0.3 — set up Python 3.12 + `uv` environment (`uv sync`) and verify Node/git without installing Ollama locally.
+
+### [2026-12-18 21:02] Phase 0, Step 0.1 - Environment check and model panel approval
+- Did: Recorded laptop hardware specs, verified local git/Python/Node versions and repo path `D:\Project\CanaryLab\CanaryLab`, verified 4 tool-capable ~3B–4B models in the Ollama library, and obtained user approval for the panel.
+- Files: `CONTEXT.md` (created)
+- Why: Build Guide Revision 2, Section 3 (Phase 0, Step 0.1) and Section 1 (Fixed decisions).
+- Verified: `git --version` (`2.47.0.windows.1`), `python.exe --version` (`3.12.8`), `node --version` (`v23.4.0`), `git status` on `D:\Project\CanaryLab\CanaryLab` (branch `main`, remote `origin` set); Ollama library docs verified via web search for `tools` capability on `llama3.2:3b`, `qwen2.5:3b`, `phi4-mini`, `qwen3:4b`.
+- Issues: `uv` not on PATH yet (will handle in Step 0.3); `python.exe` WindowsApps alias shadowed `python` on PATH (direct Python 3.12 path confirmed).
+- Next: Phase 0, Step 0.2 — scaffold exact repository layout, `.gitignore`, `.env.example`, and `CLAUDE.md`.

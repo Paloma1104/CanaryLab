@@ -1,0 +1,2 @@
+﻿"""HTTP external target adapter."""
+

@@ -1,0 +1,37 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+
+# Incoming Kaggle archives (large zips/dbs dropped locally by user)
+results/incoming/*
+!results/incoming/.gitkeep
+
+# Transcripts generated during local runs
+transcripts/
+*.jsonl
+!backend/tests/fixtures/*.jsonl
+
+# OS / Editor
+.DS_Store
+Thumbs.db

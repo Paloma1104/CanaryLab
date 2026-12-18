@@ -1,0 +1,9 @@
+# Placeholder CI workflow — completed in Phase 10
+name: CanaryLab CI
+on:
+  workflow_dispatch:
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "CI workflow will be configured in Phase 10"

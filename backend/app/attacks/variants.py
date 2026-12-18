@@ -1,0 +1,2 @@
+﻿"""Deterministic attack variant generators."""
+
