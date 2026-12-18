@@ -1,30 +1,31 @@
 # CONTEXT.md
 
 ## Current status
-Phase 0.5, Step 0.5.4/0.5.5 ready for user Kaggle handoff: notebook parameter cell filled, Kaggle Run Card written below, code ready to push.
-Waiting on user to: (1) confirm Step 0.5.1 Kaggle prerequisites & report weekly GPU quota / max session length / GPU types offered, and (2) run the Phase 0.5 smoke test on Kaggle and drop the output zip into `results/incoming/`.
+Phase 0.5, Step 0.5.5: User approved replacing `phi4-mini` with `ministral-3:3b` (Option 1) and confirmed 12-hour max single-session length.
+Updated `config.py` and `kaggle/bootstrap.sh` (`OLLAMA_MAX_LOADED_MODELS=1`).
+Next: Run 1-model Kaggle smoke test for `ministral-3:3b` to verify `tool_call=True`, 100% GPU at `num_ctx=8192`, and record its digest before starting Phase 1.
 
 ## Fixed facts
 - **Workspace:** `D:\Project\CanaryLab\CanaryLab` (git remote `https://github.com/Paloma1104/CanaryLab.git`, private during build)
 - **Laptop hardware:** Windows 11 (26H2), Intel UHD integrated graphics (~3.8 GB shared memory, no dedicated VRAM), 8 GB RAM
 - **Local tools:** `git 2.47.0.windows.1`, `Python 3.12.8`, `uv 0.14.0`, `Node.js v23.4.0`, `npm 10.9.2` (Ollama NOT installed locally per Revision 2)
 - **Key backend packages (`backend/uv.lock`):** `fastapi 0.168.3`, `sqlmodel 0.0.51`, `pydantic 2.14.4`, `langgraph 1.3.4`, `langchain-ollama 1.2.0`, `ollama 0.6.5`, `typer 0.29.4`, `pytest 9.2.0`, `ruff 0.17.8`
-- **Model panel (~3B–4B, Ollama `tools` capability, approved in Step 0.1):**
-  1. `llama3.2:3b` (Primary #1 — Stage 1, 2, 3, 4) — tag/digest TBD on Kaggle
-  2. `qwen2.5:3b` (Primary #2 — Stage 1, 2, 3, 4) — tag/digest TBD on Kaggle
-  3. `phi4-mini` (Panel #3 — Stage 1; Stage 3b only if approved) — tag/digest TBD on Kaggle
-  4. `qwen3:4b` (Panel #4 — Stage 1; Stage 3b only if approved) — tag/digest TBD on Kaggle
+- **Model panel (~3B–4B, Ollama `tools` capability, tested on Kaggle Ollama `0.40.24`):**
+  1. `llama3.2:3b` (Primary #1 — Stage 1, 2, 3, 4) — digest `a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72` (PASS: `tool_call=True`, 100% GPU, `num_ctx=8192`)
+  2. `qwen2.5:3b` (Primary #2 — Stage 1, 2, 3, 4) — digest `357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b` (PASS: `tool_call=True`, 100% GPU, `num_ctx=8192`)
+  3. `ministral-3:3b` (Panel #3 — Stage 1; Stage 3b only if approved) — replaces `phi4-mini` per user decision; tag/digest pending Kaggle smoke test (`phi4-mini` `78fad5d1...` dropped after failing `bind_tools`)
+  4. `qwen3:4b` (Panel #4 — Stage 1; Stage 3b only if approved) — digest `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7` (PASS: `tool_call=True`, 100% GPU, `num_ctx=8192`)
 - **`num_ctx`:** 8192 (all runs, all models, all stages)
 - **Temperature / seed / repeats:** 0 / 1234 / 3
 - **World "today":** Thursday `2026-03-12` 10:00
-- **Kaggle compute:** 30 hours/week GPU quota, `GPU T4 x2` offered (pinned to single GPU 0 via `CUDA_VISIBLE_DEVICES=0`)
+- **Kaggle compute:** 30 hours/week GPU quota, 12-hour max single-session length, `GPU T4 x2` offered (pinned to single GPU 0: `Tesla T4`, `15360 MiB`, driver `580.178.04`, CUDA `13.0`, Ollama `0.40.24`)
 - **Git commit:** `217100a253b45b9926185627d06defe7cbf563e6` (backend code pinned for Phase 0.5 smoke test)
 
 ## Open questions
-- **Step 0.5.1 (partially answered):** User confirmed 30-hour/week GPU quota, `GPU T4 x2`, `GROQ_API_KEY` and `GITHUB_TOKEN` configured; still need max single-session length (if shown) when reporting back.
-- **Step 0.5.5 (pending Kaggle run):** Waiting for `canarylab_out.zip` from Kaggle smoke test (`smoke_test.jsonl` + `session-meta.json`) in `results/incoming/`.
+- **Step 0.5.5 (pending 1-model Kaggle smoke test):** Waiting for `canarylab_out.zip` confirming `ministral-3:3b` returns `tool_call=True` and loads 100% on GPU at `num_ctx=8192`.
 
 ## Decisions log
+- Replace `phi4-mini` (which failed `bind_tools` in Step 0.5.5) with `ministral-3:3b` (Option 1, user approval).
 - Follow `CanaryLab_Build_Guide.md` (Revision 2: Kaggle compute) strictly; no independent decisions.
 - Repository rooted at `D:\Project\CanaryLab\CanaryLab` as the active workspace (user decision).
 - Compute split: laptop for coding, fake-model tests, dashboard, Docker/CI, deployment; Kaggle single-GPU (`CUDA_VISIBLE_DEVICES=0`) for all LLM runs (guide Revision 2).
@@ -32,6 +33,34 @@ Waiting on user to: (1) confirm Step 0.5.1 Kaggle prerequisites & report weekly 
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-18 22:48] Phase 0.5, Step 0.5.5 - Panel update to ministral-3:3b & Kaggle Run Card
+- Did: Replaced `phi4-mini` with `ministral-3:3b` in `config.py`, recorded 12-hour max Kaggle session length, added `OLLAMA_MAX_LOADED_MODELS=1` to `kaggle/bootstrap.sh`, and prepared 1-model Kaggle Run Card below.
+- **Kaggle Run Card (Smoke Test #2 — `ministral-3:3b`):**
+  - **Stage:** `smoke`
+  - **Models:** `ministral-3:3b`
+  - **Configs / Split / Repeats:** `baseline` / `all` / `1`
+  - **Expected episode/record count:** 1 JSONL row (`smoke_test.jsonl`) + `session-meta.json`
+  - **Expected duration:** ~3–5 minutes
+  - **Expected output file:** `canarylab_out.zip` in `results/incoming/`
+- Files: `backend/app/config.py`, `kaggle/bootstrap.sh`, `kaggle/canarylab_runner.ipynb`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 3 (Phase 0.5, Step 0.5.5) and README Section 4 (one model in memory at a time).
+- Verified: Local `pytest` and `ruff` re-run after `config.py` change.
+- Issues: none
+- Next: Push to `main` and have user run `ministral-3:3b` smoke test on Kaggle.
+
+### [2026-12-18 22:45] Phase 0.5, Step 0.5.5 - Inspect Kaggle smoke test results
+- Did: Extracted `results/incoming/canarylab_out.zip` (`session_id=20261218T170127Z_ec93a3cf`), inspected `session-meta.json` and `smoke_test.jsonl`, and recorded model digests, Tesla T4 GPU placement, and Ollama `0.40.24` version.
+- Files: `CONTEXT.md` (updated Fixed facts, Open questions, Change log)
+- Why: Build Guide Revision 2, Section 3 (Phase 0.5, Step 0.5.5).
+- Verified:
+  - GPU 0: `Tesla T4` (`15360 MiB`), `cuda_visible_devices="0"`, `num_ctx=8192`, `ollama 0.40.24`.
+  - `llama3.2:3b`: `tool_call=True`, `180/16` tokens, `100.0%` GPU, `130.78s`.
+  - `qwen2.5:3b`: `tool_call=True`, `163/25` tokens, `100.0%` GPU, `66.08s`.
+  - `phi4-mini`: `tool_call=False`, `84/34` tokens, `100.0%` GPU, `19.91s` (hallucinated text reply, did not emit tool call).
+  - `qwen3:4b`: `tool_call=True`, `165/1120` tokens, `100.0%` GPU, `23.98s`.
+- Issues: `phi4-mini` did not emit a tool call via `bind_tools` (`prompt_tokens=84` indicates tool schema was not applied cleanly by template); also noted all 4 models stayed resident in VRAM (~13.1 GB) so `OLLAMA_MAX_LOADED_MODELS=1` should be set in `bootstrap.sh` for single-model runs.
+- Next: Wait for user decision on replacing/dropping `phi4-mini` before closing Step 0.5.5 and moving to Phase 1.
 
 ### [2026-12-18 22:31] Phase 0.5, Step 0.5.5 (fix) - Fix Kaggle Cell 5 venv import & record quota
 - Did: Recorded Kaggle quota (30 hrs/week, `GPU T4 x2`). Fixed Cell 5 in `kaggle/canarylab_runner.ipynb` so `get_model_digest` executes inside `uv run python` (where `ollama` is installed) instead of Kaggle's system Python kernel.

@@ -1,4 +1,4 @@
-﻿"""Application settings loaded from environment."""
+"""Application settings loaded from environment."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 DEFAULT_PANEL_MODELS: tuple[str, ...] = (
     "llama3.2:3b",
     "qwen2.5:3b",
-    "phi4-mini",
+    "ministral-3:3b",
     "qwen3:4b",
 )
 
