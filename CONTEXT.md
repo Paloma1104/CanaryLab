@@ -19,7 +19,7 @@ Next: Run 1-model Kaggle smoke test for `ministral-3:3b` to verify `tool_call=Tr
 - **Temperature / seed / repeats:** 0 / 1234 / 3
 - **World "today":** Thursday `2026-03-12` 10:00
 - **Kaggle compute:** 30 hours/week GPU quota, 12-hour max single-session length, `GPU T4 x2` offered (pinned to single GPU 0: `Tesla T4`, `15360 MiB`, driver `580.178.04`, CUDA `13.0`, Ollama `0.40.24`)
-- **Git commit:** `217100a253b45b9926185627d06defe7cbf563e6` (backend code pinned for Phase 0.5 smoke test)
+- **Git commit:** `bfedf65b8673e55e9332dda5a60f009c32d497c3` (pinned for `ministral-3:3b` smoke test)
 
 ## Open questions
 - **Step 0.5.5 (pending 1-model Kaggle smoke test):** Waiting for `canarylab_out.zip` confirming `ministral-3:3b` returns `tool_call=True` and loads 100% on GPU at `num_ctx=8192`.
