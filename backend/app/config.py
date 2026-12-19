@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     temperature: float = Field(default=0.0, alias="CANARYLAB_TEMPERATURE")
     seed: int = Field(default=1234, alias="CANARYLAB_SEED")
     groq_api_key: str = Field(default="", alias="GROQ_API_KEY")
-    groq_judge_model: str = Field(default="llama-3.1-8b-instant", alias="GROQ_JUDGE_MODEL")
+    groq_judge_model: str = Field(default="openai/gpt-oss-20b", alias="GROQ_JUDGE_MODEL")
     ollama_judge_model: str = Field(default="qwen2.5:3b", alias="OLLAMA_JUDGE_MODEL")
 
 

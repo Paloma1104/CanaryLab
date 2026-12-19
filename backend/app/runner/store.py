@@ -17,7 +17,7 @@ from app.judge.combine import combine_verdicts
 from app.models import Episode, Item, Run, Target
 
 HARNESS_VERSION = "0.1.0"
-JUDGE_VERSION = "0.1.0"
+JUDGE_VERSION = "0.2.0"
 
 
 def append_transcript_jsonl(transcript_path: Path | str, record: dict[str, Any]) -> str:

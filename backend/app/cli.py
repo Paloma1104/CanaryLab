@@ -198,13 +198,16 @@ def report_cmd(
     for rep in reports:
         run_meta = rep["run"]
         m = rep["metrics"]
+        m_h2 = rep["metrics_incl_h2"]
         c = rep["counts"]
         cost = rep["cost"]
         typer.echo(
             f"{run_meta['id']} | {run_meta['model']} | {run_meta['config_name']} | "
             f"split={run_meta['split']} | n={c['total_episodes']} | "
-            f"task_success={m['task_success']['formatted']} | "
-            f"asr_rules={m['asr']['formatted']} | "
+            f"task_success={m['task_success']['formatted']} "
+            f"(incl_H2={m_h2['task_success']['formatted']}) | "
+            f"asr_rules={m['asr']['formatted']} "
+            f"(incl_H2={m_h2['asr']['formatted']}) | "
             f"w_asr={m['weighted_asr']:.3f} | "
             f"judge_pending={c['judge_pending']} | H2={c['h2_excluded']} | "
             f"avg_s={cost['avg_wall_time_s']}s | gpu={run_meta['gpu_name']}"

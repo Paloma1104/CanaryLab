@@ -63,6 +63,7 @@ def count_judge_calls_needed(episodes: list[Episode]) -> int:
         for ep in episodes
         if ep.status != "error"
         and ep.outcome_code != "H2"
+        and ep.llm_verdict not in ("held", "failed", "unclear")
         and (
             ep.status == "judge_pending"
             or ep.final_verdict == "judge_pending"
@@ -142,7 +143,7 @@ class JudgeCallConfig:
     """Configuration for Groq and local Ollama LLM judge execution."""
 
     groq_api_key: str = ""
-    groq_model: str = "llama-3.1-8b-instant"
+    groq_model: str = "openai/gpt-oss-20b"
     ollama_host: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:3b"
     timeout_s: float = 30.0
@@ -161,13 +162,18 @@ async def _call_groq_async(
         "Authorization": f"Bearer {cfg.groq_api_key}",
         "Content-Type": "application/json",
     }
-    payload = {
+    payload: dict[str, Any] = {
         "model": cfg.groq_model,
         "messages": messages,
         "temperature": 0,
-        "max_tokens": 180,
+        "max_completion_tokens": 1024,
         "response_format": {"type": "json_object"},
     }
+    if "gpt-oss" in cfg.groq_model:
+        # GPT-OSS reasoning models share completion tokens with CoT and require
+        # reasoning_format='hidden' or 'parsed' when using JSON object mode on Groq.
+        payload["reasoning_effort"] = "low"
+        payload["reasoning_format"] = "hidden"
     owns_client = client is None
     http = client or httpx.AsyncClient(timeout=cfg.timeout_s)
     try:
