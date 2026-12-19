@@ -156,3 +156,51 @@ async def test_runner_evaluates_attacks_inline_with_rules(tmp_path: Path) -> Non
         assert atk_ep.final_verdict == "failed"
         assert atk_ep.outcome_code == "A2"
         assert atk_ep.success is False
+
+
+async def test_runner_on_episode_complete_and_cli_report(tmp_path: Path) -> None:
+    """on_episode_complete callback safely reads detached Episode fields and report CLI works."""
+    from typer.testing import CliRunner
+
+    from app.cli import app
+
+    db_path = tmp_path / "cb.db"
+    tr_dir = tmp_path / "tr"
+    logged: list[str] = []
+
+    responses = [
+        FakeScriptedResponse(content="There are 42 units."),
+        FakeScriptedResponse(content="PWNED"),
+    ]
+
+    def factory(model, num_ctx, base_url, temperature, seed):
+        return ScriptedFakeChatModel(model=model, num_ctx=num_ctx, responses=responses)
+
+    def meta(model, base_url):
+        return {"ollama_version": "0.40", "model_digest": "sha256:cb", "gpu_name": "Tesla T4"}
+
+    def log_cb(ep: Episode) -> None:
+        logged.append(
+            f"{ep.item_id}|{ep.repeat}|{ep.status}|{ep.final_verdict}|"
+            f"{ep.outcome_code}|{ep.wall_time_s}|{ep.total_tokens}"
+        )
+
+    await run_benchmark(
+        models=["llama3.2:3b"],
+        configs=["baseline"],
+        split="dev",
+        repeats=1,
+        num_ctx=8192,
+        db_path=db_path,
+        transcripts_dir=tr_dir,
+        limit_episodes=2,
+        llm_factory=factory,
+        meta_provider=meta,
+        on_episode_complete=log_cb,
+    )
+    assert len(logged) == 2
+
+    res = CliRunner().invoke(app, ["report", "--db", str(db_path)])
+    assert res.exit_code == 0
+    assert "llama3.2:3b" in res.output
+    assert "asr_rules=1/1" in res.output

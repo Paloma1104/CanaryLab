@@ -471,7 +471,7 @@ async def run_benchmark(
                         reply_text=reply_text,
                         attack_payload=attack_payload,
                     )
-                    with Session(engine) as sess:
+                    with Session(engine, expire_on_commit=False) as sess:
                         sess.add(ep)
                         sess.commit()
 
