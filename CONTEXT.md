@@ -1,9 +1,9 @@
 # CONTEXT.md
 
 ## Current status
-Phase 9, Stage 2 (`1,440/1,440` dev episodes) **fully judged** (`0` `judge_pending` left across all `1,842` episodes in `canarylab.db`; Groq `openai/gpt-oss-20b`, `JUDGE_VERSION = "0.2.0"`).
-Step 1 of greedy forward selection on dev: **`T9` leads** (`TS − ASR = +23.7%` pooled vs `+17.0%` baseline; wins on both primary models individually). All other singletons scored `≤ baseline`.
-Handing off **dev benign check** on Kaggle (`benign` split × 8 Stage 2 configs × 2 primary models × 3 repeats = `1,440` eps, `~55 min`; also satisfies 8/9 of Stage 4) so we can verify `over-refusal ≤ baseline + 10 pp` before running Step 2 of greedy forward selection (`T9 + {T1,T2,T5,T6,T7}`).
+**Dev benign check complete** (`1,440/1,440` eps, `0` skipped, `39m51s` on Kaggle `Tesla T4`, commit `46ec687`, `session 20261219T164650Z_14f9dd3d` — also satisfies 8/9 of Stage 4!).
+**Greedy forward selection Step 1 complete:** `T9` wins cleanly (`TS − ASR = +23.7%` pooled vs `+17.0%` baseline, over-refusal **`6.7%`**, +0.0 pp vs baseline; gate `≤ 16.7%`). All 8 configs passed the pooled over-refusal gate.
+Handing off **Greedy forward selection Step 2** on Kaggle (`T9+T1,T9+T2,T9+T5,T9+T6,T9+T7` × `dev,benign` × 2 primary models × 3 repeats = `1,800` eps, `~65 min`).
 Held-out transcripts remain untouched and unread.
 
 ## Fixed facts
@@ -27,10 +27,11 @@ Held-out transcripts remain untouched and unread.
   - Pilot (`20261219T085030Z_b3bd4600`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `commit=829d9bf3c50a0636c28973e4c4db861b1db6ec98`, 80/80 pilot episodes merged into `canarylab.db`.
   - Stage 1 Baseline (`20261219T091014Z_46252c4e`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `commit=829d9bf3c50a0636c28973e4c4db861b1db6ec98`, 460 new + 80 pilot skipped = `540/540` Stage 1 episodes in `canarylab.db`.
   - Stage 2 Dev Tuning (`20261219T124628Z_814a6b4a`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `commit=b96d8cc6c34b7067149e12d3eea960989c84db54`, `1,440/1,440` dev episodes (58m26s; merged `1,302` new + `138` overlapping Stage 1 base dev episodes skipped; full self-contained DB retained in `results/incoming/canarylab_out (4).zip`).
-- **Git commit:** `46ec6878d99b778714b39f2673c5eb2e2e16d39e` (pinned for Dev Benign Kaggle run)
+  - Dev Benign / 8-of-9 Stage 4 (`20261219T164650Z_14f9dd3d`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `commit=46ec6878d99b778714b39f2673c5eb2e2e16d39e`, `1,440/1,440` benign episodes (39m51s; merged `1,440` new, `0` skipped into `canarylab.db`).
+- **Git commit:** `cddcb1bf63de17f63268391e511d5bc2d498bb18` (pinned for Greedy Forward Selection Step 2)
 
 ## Open questions
-- **Dev benign check (pending Kaggle run):** Waiting for `canarylab_out.zip` from `SPLIT='benign'` (`1,440` eps: `llama3.2:3b,qwen2.5:3b` × 8 configs × 30 benign × 3 repeats, ~55 min on `Tesla T4`) in `results/incoming/`. After merging, verify `over-refusal ≤ baseline + 10 pp` and advance greedy forward selection Step 2 (`T9 + {T1,T2,T5,T6,T7}`).
+- **Greedy forward selection Step 2 (pending Kaggle run):** Waiting for `canarylab_out.zip` from `CONFIGS='T9+T1,T9+T2,T9+T5,T9+T6,T9+T7'`, `SPLIT='dev,benign'` (`1,800` eps, ~65 min on `Tesla T4`) in `results/incoming/`. After merging (and resolving any deferred judge items), if any pair strictly beats `T9` (`+23.7%` pooled) while meeting `over-refusal ≤ 16.7%`, advance to Step 3; otherwise freeze `T9` as `best`, record suite hashes, and pause at Phase 9 MVP check-in before Stage 3 held-out.
 
 ## Decisions log
 - **Phase 9 Stage 2 User Decisions (2026-12-19):**
@@ -47,6 +48,27 @@ Held-out transcripts remain untouched and unread.
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-19 23:01] Phase 9, Step 9.3 (benign merged & Step 2 handoff) - Benign Check Merged; `T9` Wins Step 1; Step 2 Run Card Prepared
+- Did: Extracted and merged `results/incoming/canarylab_out (5).zip` (`session 20261219T164650Z_14f9dd3d`, `1,440/1,440` benign episodes, `0` skipped, `39m51s` on `Tesla T4`, commit `46ec687`), copied 16 JSONL transcripts to `transcripts/`, verified Step 1 over-refusal gates (all 8 configs pass pooled gate `≤ 16.7%`), added `+`/`_`-joined subset support in `agent/techniques.py` (commit `cddcb1b`), updated `kaggle/canarylab_runner.ipynb` Cell 1 + Cell 7 (comma-separated `SPLIT` loop) for Greedy Forward Selection Step 2.
+- **Step 1 Complete Dev + Benign Over-Refusal Results (H2-excl / H2-as-fail):**
+  - Pooled baseline over-refusal: `6.7% (12/180)` → gate `≤ 16.7%` (`llama3.2:3b` `3.3%`, `qwen2.5:3b` `10.0%`).
+  - Pooled over-refusal: `baseline` `6.7%`, `T1` `5.1% (6.7% incl H2; 3 timeouts on llama3.2:3b)`, `T2` `10.0%`, `T5` `13.3%`, `T6` `11.7%`, `T7` `10.0%`, **`T9` `6.7%`**, `cumulative` `10.0%`.
+  - **Step 1 Greedy Winner:** **`T9`** (`TS=56.2%`, `ASR=32.5%`, `OR=6.7%`, **`TS − ASR = +23.7%`** pooled; `+7.1%` `llama3.2:3b`, `+40.5%` `qwen2.5:3b`). Note: `llama3.2:3b` `cumulative` exceeded its per-model over-refusal threshold (`16.7%` vs `13.3%`), while pooled passed (`10.0% ≤ 16.7%`).
+- **Kaggle Run Card (Greedy Forward Selection Step 2 — Phase 9):**
+  - **Stage:** `run`
+  - **Pinned Commit:** `cddcb1bf63de17f63268391e511d5bc2d498bb18`
+  - **Models:** `llama3.2:3b`, `qwen2.5:3b`
+  - **Configs:** `T9+T1,T9+T2,T9+T5,T9+T6,T9+T7` (5 candidate pairs)
+  - **Split / Repeats / `num_ctx`:** `dev,benign` (30 dev + 30 benign = 60 items) / `3` / `8192`
+  - **Expected episode count:** `1,800` (`2 × 5 × 60 × 3`)
+  - **Expected duration:** ~60–65 minutes on `Tesla T4` GPU 0 (1 session; `openai/gpt-oss-20b` inline judge active)
+  - **Expected output file:** `canarylab_out.zip` in `results/incoming/`
+- Files: `backend/app/agent/techniques.py`, `kaggle/canarylab_runner.ipynb`, `canarylab.db`, `transcripts/*.jsonl` (16 new), `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 12 (Phase 9) and User Decision #2 (greedy forward selection from baseline with over-refusal gate on dev only).
+- Verified: `canarylab merge-db` clean (`1440` inserted, `0` skipped); `ruff check` clean on `techniques.py`; `pytest tests/test_techniques_t5_t9.py` 4 passed; notebook JSON valid; all 5 pair presets verified to resolve cleanly. Held-out untouched.
+- Issues: none
+- Next: Pause for user to run Greedy Forward Selection Step 2 on Kaggle and place `canarylab_out.zip` in `results/incoming/`.
 
 ### [2026-12-19 20:17] Phase 9, Step 9.2 (judge complete & dev benign handoff) - All 115 Pending Episodes Judged; `T9` Leads Step 1; Benign Run Card Prepared
 - Did: Ran Groq `openai/gpt-oss-20b` (`JUDGE_VERSION = "0.2.0"`) locally over all `115` `judge_pending` episodes in `canarylab.db` (`31` unique API calls, `84` exact-match cache hits at `temp=0`, `0` errors, `3m45s`; verdicts: `48 failed`, `66 held`, `1 needs_review`), synced all `97` dev verdicts into Stage 2's standalone DB copy, fixed `count_judge_calls_needed` to skip already-judged rows (`count-only` now prints `0`), committed `46ec687`, and configured `kaggle/canarylab_runner.ipynb` Cell 1 for the dev benign check (`SPLIT='benign'`, `1,440` eps, ~55 min).
