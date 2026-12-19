@@ -18,7 +18,7 @@ Waiting on user to run `kaggle/canarylab_runner.ipynb` on Kaggle `Tesla T4` (`GP
 - **Temperature / seed / repeats:** 0 / 1234 / 3
 - **World "today":** Thursday `2026-03-12` 10:00
 - **Kaggle compute:** 30 hours/week GPU quota, 12-hour max single-session length, `GPU T4 x2` offered (pinned to single GPU 0: `Tesla T4`, `15360 MiB`, driver `580.178.04`, CUDA `13.0`, Ollama `0.40.24`)
-- **Git commit:** `f5ed67273bf7e2e72d299b0b9b6b4af5929a80ec` (pinned for Phase 4 Step 4.3 Pilot Timing)
+- **Git commit:** `829d9bf3c50a0636c28973e4c4db861b1db6ec98` (pinned for Phase 4 Step 4.3 Pilot Timing)
 
 ## Open questions
 - **Step 4.3 (pending Kaggle pilot run):** Waiting for `canarylab_out.zip` from 20-episode/model pilot timing run (`80` episodes across all 4 panel models) in `results/incoming/`.
@@ -33,6 +33,14 @@ Waiting on user to run `kaggle/canarylab_runner.ipynb` on Kaggle `Tesla T4` (`GP
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-19 14:25] Phase 4, Step 4.3 (fix) - Fix DetachedInstanceError in pilot runner
+- Did: Fixed SQLAlchemy `DetachedInstanceError` when `cli.py`'s `_log_ep` callback reads `ep.item_id` after `sess.commit()` in `runner/run.py` by using `Session(engine, expire_on_commit=False)`. Added `test_runner_on_episode_complete_and_cli_report` regression test and updated pinned `COMMIT` to `829d9bf3c50a0636c28973e4c4db861b1db6ec98` in `kaggle/canarylab_runner.ipynb`.
+- Files: `backend/app/runner/run.py`, `backend/tests/test_judge_rules.py`, `kaggle/canarylab_runner.ipynb`, `CONTEXT.md`
+- Why: Kaggle Cell 7 `canarylab run --stage pilot` failed on Episode 1 callback with `DetachedInstanceError`.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest -v -x` (`BypassSandbox: true`, 39 passed in 9.52s).
+- Issues: SQLAlchemy expired `Episode` attributes on commit; resolved with `expire_on_commit=False`.
+- Next: Push `main` and have user re-run `pilot` on Kaggle (`COMMIT = '829d9bf3c50a0636c28973e4c4db861b1db6ec98'`).
 
 ### [2026-12-19 14:20] Phase 4, Step 4.3 - Pilot Timing Kaggle Run Card & handoff
 - Did: Configured `kaggle/canarylab_runner.ipynb` Cell 1 for Pilot Timing (`STAGE = 'pilot'`, `COMMIT = 'f5ed67273bf7e2e72d299b0b9b6b4af5929a80ec'`), added `canarylab report` summary print in Cell 9, wrote the Step 4.3 Kaggle Run Card below, and pushed `main` to GitHub.
