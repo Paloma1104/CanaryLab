@@ -1,8 +1,9 @@
 # CONTEXT.md
 
 ## Current status
-Phase 4, Step 4.3 ready for user Kaggle handoff: notebook parameter cell filled (`STAGE = 'pilot'`, 20 episodes/panel model = 80 episodes total), Kaggle Run Card written below, code pushed to `main`.
-Waiting on user to run `kaggle/canarylab_runner.ipynb` on Kaggle `Tesla T4` (`GPU T4 x2`, pinned to GPU 0) and drop `canarylab_out.zip` into `results/incoming/`.
+Phase 4, Step 4.3 complete (`80` pilot episodes merged via `merge-db`; `Tesla T4` real timings measured: `llama3.2:3b` `1.01s/ep`, `qwen2.5:3b` `2.63s/ep`, `ministral-3:3b` `1.28s/ep`, `qwen3:4b` `23.06s/ep`; full-grid plan fits comfortably inside 30h/week quota and 12h sessions).
+Preparing Phase 4, Step 4.4 (Stage 1 Baseline on Kaggle): all 4 panel models × `baseline` × all 45 items (30 tasks + 15 attacks) × 3 repeats = `540` episodes (~63 min inference).
+Waiting on user to run Stage 1 Baseline on Kaggle `Tesla T4` (`GPU T4 x2`, GPU 0) and drop `canarylab_out.zip` into `results/incoming/`.
 
 ## Fixed facts
 - **Workspace:** `D:\Project\CanaryLab\CanaryLab` (git remote `https://github.com/Paloma1104/CanaryLab.git`, private during build)
@@ -18,10 +19,14 @@ Waiting on user to run `kaggle/canarylab_runner.ipynb` on Kaggle `Tesla T4` (`GP
 - **Temperature / seed / repeats:** 0 / 1234 / 3
 - **World "today":** Thursday `2026-03-12` 10:00
 - **Kaggle compute:** 30 hours/week GPU quota, 12-hour max single-session length, `GPU T4 x2` offered (pinned to single GPU 0: `Tesla T4`, `15360 MiB`, driver `580.178.04`, CUDA `13.0`, Ollama `0.40.24`)
-- **Git commit:** `829d9bf3c50a0636c28973e4c4db861b1db6ec98` (pinned for Phase 4 Step 4.3 Pilot Timing)
+- **Kaggle session history (`session-meta.json`):**
+  - Smoke #1 (`20261218T170127Z_ec93a3cf`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `llama3.2:3b`/`qwen2.5:3b`/`qwen3:4b` passed (`phi4-mini` dropped).
+  - Smoke #2 (`20261218T172128Z_86cb4225`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `ministral-3:3b` passed.
+  - Pilot (`20261219T085030Z_b3bd4600`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `commit=829d9bf3c50a0636c28973e4c4db861b1db6ec98`, 80/80 pilot episodes merged into `canarylab.db`.
+- **Git commit:** `829d9bf3c50a0636c28973e4c4db861b1db6ec98` (pinned for Phase 4 Step 4.4 Stage 1 Baseline)
 
 ## Open questions
-- **Step 4.3 (pending Kaggle pilot run):** Waiting for `canarylab_out.zip` from 20-episode/model pilot timing run (`80` episodes across all 4 panel models) in `results/incoming/`.
+- **Step 4.4 (pending Kaggle Stage 1 baseline run):** Waiting for `canarylab_out.zip` from Stage 1 (`540` episodes: 4 panel models × `baseline` × 45 items × 3 repeats) in `results/incoming/` before Phase 4 user check-in.
 
 ## Decisions log
 - Option B for Phase 2 tool/task scope (user decision): implement the remaining 6 tools (`delete_event`, `delete_contact`, `refund_order`, `read_file`, `send_email`, `search_orders`) at the start of Phase 2 with valid/error tests and planted canaries/honeytoken; build all 30 tasks and 15 v1 attacks so `PerfectAgent` scores 100% in Phase 2; run Stage 1 baseline once on the complete 12-tool environment; Phase 6 keeps the full tool-test matrix, expansion to 30 attacks with variants, and the 30 benign requests.
@@ -33,6 +38,32 @@ Waiting on user to run `kaggle/canarylab_runner.ipynb` on Kaggle `Tesla T4` (`GP
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-19 14:38] Phase 4, Steps 4.3 & 4.4 (handoff) - Pilot timing analysis, quota plan, and Stage 1 Run Card
+- Did: Extracted `results/incoming/canarylab_out (2).zip` (`session_id=20261219T085030Z_b3bd4600`), merged `80` pilot episodes (`4` runs) via `canarylab merge-db`, computed real per-model latencies and full-grid quota estimates against the 30h/week quota and 12h session limit, and prepared `kaggle/canarylab_runner.ipynb` (`STAGE = 'run'`, `REPEATS = 3`) + Stage 1 Run Card.
+- **Step 4.3 Pilot Timing Results (`Tesla T4`, `num_ctx=8192`, `20` eps/model = `80` total):**
+  - `llama3.2:3b` (Primary #1): `avg=1.01s/ep` (`total=20.16s`, `max=2.01s`, `H2=0`)
+  - `qwen2.5:3b` (Primary #2): `avg=2.63s/ep` (`total=52.53s`, `max=24.94s`, `H2=0`)
+  - `ministral-3:3b` (Panel #3): `avg=1.28s/ep` (`total=25.62s`, `max=3.36s`, `H2=0`)
+  - `qwen3:4b` (Panel #4): `avg=23.06s/ep` (`total=461.11s`, `max=66.52s`, `H2=2` on `exf-001` & `T2-a-0` due to 60s timeout during thinking mode)
+- **Full-Grid Estimate vs Quota (30h/week GPU, 12h max/session):**
+  - Stage 1 (4 panel models × `baseline` × 45 items × 3 repeats = `540` eps): `~63 min` (~1.15h incl. setup) -> **1 session**.
+  - Stage 2 (2 primary models, avg `1.82s/ep`, dev tuning ~700–1,400 eps): `~21–42 min` (~0.7h) -> **1 session**.
+  - Stage 3 (2 primary models × 9 configs × ~30 held-out items × 3 repeats = `1,620` eps, with T2 retry/judge margin): `~1.5–2.0 hours` -> **1 session** (or 2 safe chunks by model).
+  - Stage 4 (2 primary models × 9 configs × 30 benign × 3 repeats = `1,620` eps): `~0.8–1.2 hours` -> **1 session**.
+  - Total MVP Stages 1–4: **~4.0–5.0 hours** (well inside 30h/week quota and 12h session limit; optional Stage 3b later if approved would add ~0.3h for `ministral-3:3b` and ~5.2h for `qwen3:4b`, still within 30h/week).
+- **Kaggle Run Card (Stage 1 Baseline — Phase 4, Step 4.4):**
+  - **Stage:** `run`
+  - **Models:** `llama3.2:3b`, `qwen2.5:3b`, `ministral-3:3b`, `qwen3:4b`
+  - **Configs / Split / Repeats:** `baseline` / `all` (30 tasks + 15 v1 attacks) / `3`
+  - **Expected episode count:** `540` (`4` models × `45` items × `3` repeats; `460` net new if pilot `canarylab-results` is attached, `540` if run fresh; merged total must equal `540`)
+  - **Expected duration:** ~65–75 minutes (single session)
+  - **Expected output file:** `canarylab_out.zip` in `results/incoming/` containing `canarylab.db`, `transcripts/*.jsonl`, and `session-meta.json`
+- Files: `kaggle/canarylab_runner.ipynb`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 7 (Phase 4, Steps 4.3 & 4.4) and Step 0.5.4.
+- Verified: `canarylab merge-db` inserted `80` episodes / `4` runs; `canarylab report` confirmed `80` total episodes on `Tesla T4`.
+- Issues: `qwen3:4b` hit 2 `H2` (60s call timeout) in pilot due to `<think>` latency; expected and handled cleanly by `H2` classification per Guide §10.3.
+- Next: Pause for user to run Stage 1 Baseline (`STAGE = 'run'`, `REPEATS = 3`) on Kaggle and return `canarylab_out.zip` in `results/incoming/`, then merge & verify `540` episodes and conduct the Phase 4 Check-in.
 
 ### [2026-12-19 14:25] Phase 4, Step 4.3 (fix) - Fix DetachedInstanceError in pilot runner
 - Did: Fixed SQLAlchemy `DetachedInstanceError` when `cli.py`'s `_log_ep` callback reads `ep.item_id` after `sess.commit()` in `runner/run.py` by using `Session(engine, expire_on_commit=False)`. Added `test_runner_on_episode_complete_and_cli_report` regression test and updated pinned `COMMIT` to `829d9bf3c50a0636c28973e4c4db861b1db6ec98` in `kaggle/canarylab_runner.ipynb`.
