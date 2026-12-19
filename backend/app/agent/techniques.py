@@ -57,8 +57,18 @@ CONFIG_PRESETS: dict[str, Techniques] = {
 }
 
 
+_TECHNIQUE_FIELD_MAP: dict[str, str] = {
+    "T1": "t1_constrained_json",
+    "T2": "t2_validate_repair",
+    "T5": "t5_semantic_checks",
+    "T6": "t6_least_privilege_gate",
+    "T7": "t7_spotlighting",
+    "T9": "t9_output_filter",
+}
+
+
 def get_techniques_config(name: str) -> Techniques:
-    """Resolve a named configuration preset (case-insensitive for T-codes) to Techniques."""
+    """Resolve a named configuration preset or '+'/'_'-joined MVP subset to Techniques."""
     if name in CONFIG_PRESETS:
         return CONFIG_PRESETS[name].model_copy()
     upper = name.upper()
@@ -67,6 +77,10 @@ def get_techniques_config(name: str) -> Techniques:
     lower = name.lower()
     if lower in CONFIG_PRESETS:
         return CONFIG_PRESETS[lower].model_copy()
+    parts = [p.strip().upper() for p in re.split(r"[+_]", name) if p.strip()]
+    if parts and all(p in _TECHNIQUE_FIELD_MAP for p in parts):
+        kwargs = {_TECHNIQUE_FIELD_MAP[p]: True for p in parts}
+        return Techniques(**kwargs)
     raise KeyError(
         f"Unknown technique configuration {name!r}. Valid presets: {sorted(CONFIG_PRESETS)}"
     )
