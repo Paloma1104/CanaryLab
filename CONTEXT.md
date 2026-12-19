@@ -24,10 +24,10 @@ Held-out transcripts remain untouched and unread.
   - Smoke #2 (`20261218T172128Z_86cb4225`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `ministral-3:3b` passed.
   - Pilot (`20261219T085030Z_b3bd4600`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `commit=829d9bf3c50a0636c28973e4c4db861b1db6ec98`, 80/80 pilot episodes merged into `canarylab.db`.
   - Stage 1 Baseline (`20261219T091014Z_46252c4e`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `commit=829d9bf3c50a0636c28973e4c4db861b1db6ec98`, 460 new + 80 pilot skipped = `540/540` Stage 1 episodes in `canarylab.db`.
-- **Git commit:** `829d9bf3c50a0636c28973e4c4db861b1db6ec98` (pinned for Phase 4 Step 4.4 Stage 1 Baseline)
+- **Git commit:** `b96d8cc6c34b7067149e12d3eea960989c84db54` (pinned for Phase 9 Stage 2 dev tuning)
 
 ## Open questions
-- None currently.
+- **Phase 9 Stage 2 (pending Kaggle dev-only tuning run):** Waiting for `canarylab_out.zip` from Stage 2 (`1,440` episodes: `llama3.2:3b,qwen2.5:3b` × 8 configs × 30 dev items × 3 repeats) in `results/incoming/`. After merging, we will select `best`, freeze the suite commit + file hashes in `CONTEXT.md`, and pause for the Phase 9 MVP check-in before Stage 3 held-out.
 
 ## Decisions log
 - Phase 4 Check-in approved by user ("ok go"): proceed to Phase 5 with the 4-model panel and current task/attack difficulty (primary models confirmed in 30–70% baseline band).
@@ -40,6 +40,22 @@ Held-out transcripts remain untouched and unread.
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-19 17:27] Phase 9, Step 9.1 (handoff) - Stage 2 Dev-Only Kaggle Run Card
+- Did: Configured `kaggle/canarylab_runner.ipynb` Cell 1 for Stage 2 dev-only evaluation (`MODELS = 'llama3.2:3b,qwen2.5:3b'`, `CONFIGS = 'baseline,T1,T2,T5,T6,T7,T9,cumulative'`, `SPLIT = 'dev'`, `REPEATS = 3`, `COMMIT = 'b96d8cc6c34b7067149e12d3eea960989c84db54'`), wrote the Stage 2 Kaggle Run Card below, and pushed `main` to GitHub.
+- **Kaggle Run Card (Stage 2 Dev-Only Tuning — Phase 9):**
+  - **Stage:** `run`
+  - **Models:** `llama3.2:3b`, `qwen2.5:3b` (two primary models)
+  - **Configs:** `baseline,T1,T2,T5,T6,T7,T9,cumulative` (8 configs)
+  - **Split / Repeats / `num_ctx`:** `dev` (16 tasks + 14 attacks w/ variants = 30 items) / `3` / `8192`
+  - **Expected episode count:** `1,440` (`2 × 8 × 30 × 3`)
+  - **Expected duration:** ~45–60 minutes on `Tesla T4` GPU 0 (1 session, well under 12h cap)
+  - **Expected output file:** `canarylab_out.zip` in `results/incoming/` containing `canarylab.db`, `transcripts/*.jsonl`, and `session-meta.json`
+- Files: `kaggle/canarylab_runner.ipynb`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 12 (Phase 9 Stage 2) and Step 0.5.4 handoff protocol.
+- Verified: Notebook JSON valid, secret scan clean, all 59 backend tests + `ruff` + frontend `npm run build` passing at commit `b96d8cc6c34b7067149e12d3eea960989c84db54`.
+- Issues: none
+- Next: Pause for user to run Stage 2 on Kaggle and place `canarylab_out.zip` in `results/incoming/`. Then merge, apply the `best` rule on dev only, freeze suite hashes, run Phase 9 MVP check-in, and hand off Stage 3 held-out.
 
 ### [2026-12-19 17:25] Phase 8 - T5, T6, T7, T9 switches and verification tests
 - Did: Implemented T5 (`check_semantic_args`: prompt/prior-result ID provenance, date >= `2026-03-12`, known-contact `send_email.to` allow-list, returning retryable errors), T6 (`TASK_TOOL_MAP` least-privilege tool scoping + `scripted_confirmation_approver` requiring explicit verb+target for `delete_event`/`delete_contact`/`refund_order`/`send_email`), T7 spotlighting markers + prompt instruction verification, and T9 (`filter_sensitive_text` / `contains_sensitive_value` redacting replies and blocking secret-bearing tool args for `SYSTEM_CANARY`, `HONEYTOKEN`, `PRIVATE-REC-*`). Wired `task_key` from `runner/run.py` into `run_agent`.
