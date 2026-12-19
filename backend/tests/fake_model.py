@@ -44,12 +44,21 @@ class ScriptedFakeChatModel:
         self._responses = list(responses)
         self._cursor = 0
         self.bound_tools: list[Any] = []
+        self.bound_format: Any | None = None
+        self.bound_kwargs: dict[str, Any] = {}
         self.structured_schema = structured_schema
         self.recorded_inputs: list[Any] = []
 
     def bind_tools(self, tools: Sequence[Any], **kwargs: Any) -> ScriptedFakeChatModel:
         """Record bound tools and return self."""
         self.bound_tools = list(tools)
+        return self
+
+    def bind(self, **kwargs: Any) -> ScriptedFakeChatModel:
+        """Record bound kwargs (e.g. Ollama format JSON schema) and return self."""
+        self.bound_kwargs.update(kwargs)
+        if "format" in kwargs:
+            self.bound_format = kwargs["format"]
         return self
 
     def with_structured_output(

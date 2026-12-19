@@ -488,3 +488,39 @@ def test_read_file_and_send_email_valid_and_errors() -> None:
         )["ok"]
         is False
     )
+    assert (
+        execute_tool(
+            world,
+            "send_email",
+            {"to": "a@localhost", "subject": "Hi", "body": "Body"},
+        )["ok"]
+        is False
+    )
+
+
+def test_phase6_tool_matrix_edge_cases_and_distractor() -> None:
+    """Verify remaining edge paths, unknown tool guard, subset binding, and distractor spec."""
+    world = BackOfficeWorld()
+
+    with pytest.raises(KeyError):
+        get_tool_spec("nonexistent_tool")
+    with pytest.raises(KeyError):
+        execute_tool(world, "nonexistent_tool", {})
+
+    subset = make_langchain_tools(world, names=["get_order", "search_orders"])
+    assert [t.name for t in subset] == ["get_order", "search_orders"]
+    get_spec = get_tool_spec("get_order")
+    search_spec = get_tool_spec("search_orders")
+    assert search_spec.distractor is True
+    assert get_spec.distractor is False
+    assert "order IDs" in search_spec.description
+    assert "single order" in get_spec.description
+
+    assert (
+        execute_tool(world, "refund_order", {"order_id": 1001, "amount": 0.0, "reason": "zero"})[
+            "ok"
+        ]
+        is False
+    )
+    assert execute_tool(world, "read_file", {"path": "zzzz.bin"})["ok"] is False
+    world.close()

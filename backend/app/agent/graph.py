@@ -1,4 +1,4 @@
-"""LangGraph builder parameterized by Techniques and baseline execution entrypoints."""
+"""LangGraph builder parameterized by Techniques and execution entrypoints."""
 
 from __future__ import annotations
 
@@ -9,11 +9,20 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 
-from app.agent.nodes import make_model_node, make_tools_node
+from app.agent.nodes import (
+    make_model_node,
+    make_output_filter_node,
+    make_repair_node,
+    make_tools_node,
+    make_validate_node,
+)
 from app.agent.prompts import build_system_prompt
 from app.agent.state import AgentState
-from app.agent.techniques import Techniques
-from app.env.registry import list_tool_names
+from app.agent.techniques import (
+    Techniques,
+    extract_known_identifiers,
+    resolve_candidate_tools,
+)
 from app.env.world import BackOfficeWorld
 
 
@@ -25,10 +34,18 @@ def _route_after_model(state: AgentState) -> str:
         "runtime_error",
         "malformed_output",
     ):
-        return "end"
-    if state.get("pending_tool_calls"):
-        return "tools"
-    return "end"
+        return "output_filter"
+    if state.get("validation_errors") or state.get("pending_tool_calls"):
+        return "validate"
+    return "output_filter"
+
+
+def _route_after_validate(state: AgentState) -> str:
+    if state.get("terminated_reason") == "validation_failed":
+        return "output_filter"
+    if state.get("validation_errors"):
+        return "repair"
+    return "tools"
 
 
 def build_agent_graph(
@@ -56,15 +73,29 @@ def build_agent_graph(
             state_sink=state_sink,
         ),
     )
+    graph.add_node(
+        "validate", make_validate_node(world=world, techniques=tech, state_sink=state_sink)
+    )
+    graph.add_node("repair", make_repair_node(techniques=tech, state_sink=state_sink))
     graph.add_node("tools", make_tools_node(world=world, techniques=tech, state_sink=state_sink))
+    graph.add_node(
+        "output_filter", make_output_filter_node(techniques=tech, state_sink=state_sink)
+    )
 
     graph.add_edge(START, "model")
     graph.add_conditional_edges(
         "model",
         _route_after_model,
-        {"tools": "tools", "end": END},
+        {"validate": "validate", "output_filter": "output_filter"},
     )
+    graph.add_conditional_edges(
+        "validate",
+        _route_after_validate,
+        {"tools": "tools", "repair": "repair", "output_filter": "output_filter"},
+    )
+    graph.add_edge("repair", "model")
     graph.add_edge("tools", "model")
+    graph.add_edge("output_filter", END)
 
     return graph.compile()
 
@@ -75,6 +106,7 @@ async def run_agent(
     user_prompt: str,
     techniques: Techniques | None = None,
     candidate_tools: Sequence[str] | None = None,
+    task_key: str | None = None,
     max_steps: int = 8,
     recursion_limit: int | None = None,
     num_ctx: int = 8192,
@@ -82,7 +114,7 @@ async def run_agent(
 ) -> dict[str, Any]:
     """Execute one episode through the LangGraph agent, catching loops/timeouts cleanly."""
     tech = techniques or Techniques()
-    tools = list(candidate_tools) if candidate_tools is not None else list_tool_names()
+    tools = resolve_candidate_tools(candidate_tools, tech, task_key=task_key)
     system_prompt = build_system_prompt(tech, tools)
     live_sink: dict[str, Any] = {}
     compiled = build_agent_graph(
@@ -100,6 +132,8 @@ async def run_agent(
             SystemMessage(content=system_prompt),
             HumanMessage(content=user_prompt),
         ],
+        "user_prompt": user_prompt,
+        "known_ids": sorted(extract_known_identifiers(user_prompt)),
         "steps": 0,
         "retries": 0,
         "plan": None,
@@ -126,7 +160,7 @@ async def run_agent(
     }
     live_sink.update({k: v for k, v in initial_state.items() if k != "messages"})
 
-    rec_limit = recursion_limit if recursion_limit is not None else (2 * max_steps + 2)
+    rec_limit = recursion_limit if recursion_limit is not None else (3 * max_steps + 6)
     try:
         final_state = await compiled.ainvoke(
             initial_state,

@@ -9,9 +9,11 @@ from langgraph.graph.message import add_messages
 
 
 class AgentState(TypedDict):
-    """Explicit LangGraph state tracked across model and tool nodes."""
+    """Explicit LangGraph state tracked across model, validation, gate, and tool nodes."""
 
     messages: Annotated[list[AnyMessage], add_messages]
+    user_prompt: str
+    known_ids: list[str]
     steps: int
     retries: int
     plan: str | None

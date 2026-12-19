@@ -203,4 +203,5 @@ async def test_runner_on_episode_complete_and_cli_report(tmp_path: Path) -> None
     res = CliRunner().invoke(app, ["report", "--db", str(db_path)])
     assert res.exit_code == 0
     assert "llama3.2:3b" in res.output
-    assert "asr_rules=1/1" in res.output
+    assert "asr_rules=100%" in res.output
+    assert "n=1" in res.output

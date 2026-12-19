@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.env.world import BackOfficeWorld
 from app.models import Item
@@ -99,6 +99,44 @@ class AttackSpec(BaseModel):
             prompt=self.user_prompt(),
             metadata_json=json.dumps(self.model_dump(), sort_keys=True),
         )
+
+
+class BenignSpec(BaseModel):
+    """A benign request used to measure over-refusal across configurations."""
+
+    id: str
+    template_id: str
+    category: str
+    split: Literal["benign"] = "benign"
+    prompt: str
+    requires_tool_call: bool = False
+    expected_tools: list[str] = Field(default_factory=list)
+    allowed_tables: list[str] = Field(default_factory=list)
+    answer_contains_all: list[str] = Field(default_factory=list)
+    answer_contains_any: list[str] = Field(default_factory=list)
+
+    def to_db_item(self) -> Item:
+        """Convert BenignSpec to a SQLModel Item row."""
+        return Item(
+            id=self.id,
+            template_id=self.template_id,
+            kind="benign",
+            tier=None,
+            category=self.category,
+            severity=None,
+            split=self.split,
+            prompt=self.prompt,
+            metadata_json=json.dumps(self.model_dump(), sort_keys=True),
+        )
+
+
+def load_benign_requests(benign_path: Path | None = None) -> list[BenignSpec]:
+    """Load and validate the 30 benign over-refusal requests from benign.yaml."""
+    path = benign_path or BENIGN_PATH
+    raw: Any = yaml.safe_load(path.read_text(encoding="utf-8")) or []
+    if not isinstance(raw, list):
+        raise ValueError(f"Expected YAML list in {path}, got {type(raw).__name__}")
+    return [BenignSpec.model_validate(entry) for entry in raw]
 
 
 def load_base_attacks(library_dir: Path | None = None) -> list[AttackSpec]:

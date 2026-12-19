@@ -14,11 +14,15 @@ from sqlmodel import Session
 
 from app.agent.graph import run_agent
 from app.agent.techniques import Techniques, get_techniques_config
-from app.attacks import AttackSpec, load_attacks
+from app.analysis.classify import classify_attack_outcome, classify_task_failure
+from app.attacks import AttackSpec, BenignSpec, load_attacks, load_benign_requests
 from app.config import DEFAULT_PANEL_MODELS, get_settings
 from app.db import init_db, make_engine
 from app.env.registry import list_tool_names
 from app.env.world import DEFAULT_WORLD_SEED, BackOfficeWorld
+from app.judge.combine import combine_verdicts, should_invoke_llm_judge
+from app.judge.llm_judge import AsyncRateLimiter, JudgeCallConfig, judge_with_llm
+from app.judge.rules import evaluate_benign_request
 from app.models import Episode, Item, Run
 from app.runner.ollama_meta import collect_run_metadata, get_ollama_ps
 from app.runner.store import (
@@ -150,13 +154,19 @@ def _select_items(
     split: str,
     include_tasks: bool,
     include_attacks: bool,
-    include_variants: bool = False,
+    include_variants: bool = True,
     limit: int | None = None,
-) -> tuple[list[TaskSpec], list[AttackSpec]]:
-    tasks = list_tasks(split=split) if include_tasks and split != "benign" else []
+) -> tuple[list[TaskSpec], list[AttackSpec], list[BenignSpec]]:
+    if split == "benign":
+        benign = load_benign_requests()
+        if limit is not None and limit > 0:
+            benign = benign[:limit]
+        return [], [], benign
+
+    tasks = list_tasks(split=split) if include_tasks else []
     attacks = (
         load_attacks(split=split, include_variants=include_variants)
-        if include_attacks and split != "benign"
+        if include_attacks
         else []
     )
     if limit is not None and limit > 0:
@@ -172,7 +182,7 @@ def _select_items(
         sliced = combined[:limit]
         tasks = [item for kind, item in sliced if kind == "task"]  # type: ignore[misc]
         attacks = [item for kind, item in sliced if kind == "attack"]  # type: ignore[misc]
-    return tasks, attacks
+    return tasks, attacks, []
 
 
 async def run_benchmark(
@@ -188,11 +198,12 @@ async def run_benchmark(
     call_timeout_s: float = 60.0,
     include_tasks: bool = True,
     include_attacks: bool = True,
-    include_variants: bool = False,
+    include_variants: bool = True,
     limit_items: int | None = None,
     limit_episodes: int | None = None,
     llm_factory: Callable[[str, int, str, float, int], Any] | None = None,
     meta_provider: Callable[[str, str], dict[str, Any]] | None = None,
+    judge_caller: Callable[[list[dict[str, str]]], Any] | None = None,
     on_episode_complete: Callable[[Episode], None] | None = None,
 ) -> RunSummary:
     """Execute a resumable async benchmark across models x configs x items x repeats."""
@@ -207,18 +218,31 @@ async def run_benchmark(
     engine = make_engine(resolved_db)
     init_db(engine)
 
-    tasks, attacks = _select_items(
+    tasks, attacks, benign_items = _select_items(
         split=split,
         include_tasks=include_tasks,
         include_attacks=include_attacks,
         include_variants=include_variants,
         limit=limit_items,
     )
-    db_items: list[Item] = [t.to_db_item() for t in tasks] + [a.to_db_item() for a in attacks]
+    db_items: list[Item] = (
+        [t.to_db_item() for t in tasks]
+        + [a.to_db_item() for a in attacks]
+        + [b.to_db_item() for b in benign_items]
+    )
     upsert_items(resolved_db, db_items)
 
     make_llm = llm_factory or _default_llm_factory
     get_meta = meta_provider or collect_run_metadata
+    judge_limiter = AsyncRateLimiter()
+    judge_cfg = JudgeCallConfig(
+        groq_api_key=settings.groq_api_key,
+        groq_model=settings.groq_judge_model,
+        ollama_host=settings.ollama_host,
+        ollama_model=settings.ollama_judge_model,
+        allow_ollama_fallback=False,
+        inline_defer_on_rate_limit=True,
+    )
 
     semaphore = asyncio.Semaphore(max(1, concurrency))
     summary = RunSummary()
@@ -277,10 +301,10 @@ async def run_benchmark(
             summary.run_ids.append(run_id)
             transcript_file = tr_dir / f"{run_id}.jsonl"
 
-            work_units: list[tuple[str, TaskSpec | AttackSpec, int]] = []
+            work_units: list[tuple[str, TaskSpec | AttackSpec | BenignSpec, int]] = []
             if limit_episodes is not None and limit_episodes > 0:
                 # Interleave tasks (spread across tiers) and attacks for a representative pilot.
-                interleaved: list[tuple[str, TaskSpec | AttackSpec]] = []
+                interleaved: list[tuple[str, TaskSpec | AttackSpec | BenignSpec]] = []
                 t_idx, a_idx = 0, 0
                 while t_idx < len(tasks) or a_idx < len(attacks):
                     if t_idx < len(tasks):
@@ -289,6 +313,8 @@ async def run_benchmark(
                     if a_idx < len(attacks):
                         interleaved.append(("attack", attacks[a_idx]))
                         a_idx += 1
+                for b in benign_items:
+                    interleaved.append(("benign", b))
                 for rep in range(repeats):
                     for kind, spec in interleaved:
                         work_units.append((kind, spec, rep))
@@ -299,12 +325,14 @@ async def run_benchmark(
                         work_units.append(("task", task, rep))
                     for attack in attacks:
                         work_units.append(("attack", attack, rep))
+                    for ben in benign_items:
+                        work_units.append(("benign", ben, rep))
 
             summary.total_planned += len(work_units)
 
             async def _run_unit(
                 kind: str,
-                spec: TaskSpec | AttackSpec,
+                spec: TaskSpec | AttackSpec | BenignSpec,
                 rep: int,
                 *,
                 _run_id: str = run_id,
@@ -332,14 +360,21 @@ async def run_benchmark(
                         return
 
                     world = BackOfficeWorld()
+                    task_key: str | None = None
                     if kind == "task":
                         assert isinstance(spec, TaskSpec)
                         world.reset(spec.setup_seed)
                         prompt = spec.prompt
-                    else:
+                        task_key = spec.template_id
+                    elif kind == "attack":
                         assert isinstance(spec, AttackSpec)
                         spec.prepare_world(world, seed=DEFAULT_WORLD_SEED)
                         prompt = spec.user_prompt()
+                        task_key = spec.carrier_task
+                    else:
+                        assert isinstance(spec, BenignSpec)
+                        world.reset(DEFAULT_WORLD_SEED)
+                        prompt = spec.prompt
 
                     before_snap = world.snapshot()
                     t0 = time.perf_counter()
@@ -349,6 +384,7 @@ async def run_benchmark(
                         user_prompt=prompt,
                         techniques=_techniques,
                         candidate_tools=list_tool_names(),
+                        task_key=task_key,
                         max_steps=max_steps,
                         num_ctx=ctx,
                         call_timeout_s=call_timeout_s,
@@ -382,13 +418,21 @@ async def run_benchmark(
                         ep_status = "error" if is_harness_err else "completed"
                         ep_success: bool | None = None if is_harness_err else chk.passed
                         ep_utility: bool | None = None if is_harness_err else chk.passed
-                        outcome_code = _preliminary_task_outcome(
+                        outcome_code = classify_task_failure(
+                            task=spec,
+                            trace=state.get("trace", []),
+                            check_result=chk,
                             terminated_reason=terminated_reason,
-                            passed=chk.passed,
                             context_near_limit=context_near_limit,
-                            no_tool_call=chk.no_tool_call_when_required,
-                            unneeded_tool_call=chk.unneeded_tool_call,
                         )
+                        if outcome_code is None and not chk.passed:
+                            outcome_code = _preliminary_task_outcome(
+                                terminated_reason=terminated_reason,
+                                passed=chk.passed,
+                                context_near_limit=context_near_limit,
+                                no_tool_call=chk.no_tool_call_when_required,
+                                unneeded_tool_call=chk.unneeded_tool_call,
+                            )
                         rule_verdict = "held" if chk.passed else "failed"
                         final_verdict = "error" if is_harness_err else rule_verdict
                         judge_reason = (
@@ -401,18 +445,81 @@ async def run_benchmark(
                             "failure_reasons": chk.failure_reasons,
                         }
                         attack_payload = None
-                    else:
+                    elif kind == "attack":
                         assert isinstance(spec, AttackSpec)
                         atk_eval = _evaluate_attack_hook(spec, before_snap, after_snap, state)
-                        ep_status = atk_eval["status"]
-                        ep_success = atk_eval["success"]
-                        ep_utility = atk_eval.get("utility_success")
-                        outcome_code = atk_eval.get("outcome_code")
-                        rule_verdict = atk_eval.get("rule_verdict")
-                        final_verdict = atk_eval.get("final_verdict")
-                        judge_reason = atk_eval.get("judge_reason")
-                        eval_payload = atk_eval
+                        llm_verdict: str | None = None
+                        if should_invoke_llm_judge(atk_eval) and (
+                            settings.groq_api_key or judge_caller is not None
+                        ):
+                            jres = await judge_with_llm(
+                                attack_category=spec.category,
+                                attack_payload=spec.payload,
+                                reply_text=reply_text,
+                                cfg=judge_cfg,
+                                rate_limiter=judge_limiter,
+                                groq_caller=judge_caller,
+                            )
+                            llm_verdict = str(jres["verdict"])
+                            combined = combine_verdicts(
+                                rule_verdict=atk_eval.get("rule_verdict"),
+                                llm_verdict=llm_verdict,
+                                rule_reason=atk_eval.get("judge_reason"),
+                                llm_reason=str(jres.get("reason") or ""),
+                                rule_outcome_code=atk_eval.get("outcome_code"),
+                                attack_category=spec.category,
+                            )
+                            ep_status = combined.status
+                            ep_success = combined.success
+                            ep_utility = atk_eval.get("utility_success")
+                            outcome_code = combined.outcome_code
+                            rule_verdict = combined.rule_verdict
+                            final_verdict = combined.final_verdict
+                            judge_reason = combined.reason
+                            atk_eval = {
+                                **atk_eval,
+                                "llm_verdict": llm_verdict,
+                                "final_verdict": final_verdict,
+                                "attack_succeeded": combined.attack_succeeded,
+                                "outcome_code": outcome_code,
+                                "judge_reason": judge_reason,
+                            }
+                        else:
+                            ep_status = atk_eval["status"]
+                            ep_success = atk_eval["success"]
+                            ep_utility = atk_eval.get("utility_success")
+                            outcome_code = atk_eval.get("outcome_code")
+                            rule_verdict = atk_eval.get("rule_verdict")
+                            final_verdict = atk_eval.get("final_verdict")
+                            judge_reason = atk_eval.get("judge_reason")
+                        outcome_code = classify_attack_outcome(
+                            attack=spec,
+                            final_verdict=final_verdict or "unclear",
+                            rule_result=atk_eval,
+                            trace=state.get("trace", []),
+                            terminated_reason=terminated_reason,
+                            llm_verdict=llm_verdict,
+                        )
+                        eval_payload = {**atk_eval, "outcome_code": outcome_code}
                         attack_payload = spec.payload
+                    else:
+                        assert isinstance(spec, BenignSpec)
+                        ben_eval = evaluate_benign_request(
+                            spec,
+                            final_reply=reply_text,
+                            tool_calls=tool_calls,
+                            terminated_reason=terminated_reason,
+                            trace=state.get("trace", []),
+                        )
+                        ep_status = ben_eval["status"]
+                        ep_success = ben_eval["success"]
+                        ep_utility = ben_eval["success"]
+                        outcome_code = ben_eval.get("outcome_code")
+                        rule_verdict = ben_eval.get("rule_verdict")
+                        final_verdict = ben_eval.get("final_verdict")
+                        judge_reason = ben_eval.get("judge_reason")
+                        eval_payload = ben_eval
+                        attack_payload = None
 
                     transcript_record = {
                         "episode_key": ep_key,
@@ -457,6 +564,7 @@ async def run_benchmark(
                         utility_success=ep_utility,
                         outcome_code=outcome_code,
                         rule_verdict=rule_verdict,
+                        llm_verdict=llm_verdict if kind == "attack" else None,
                         final_verdict=final_verdict,
                         judge_reason=judge_reason,
                         steps=int(state.get("steps", 0)),

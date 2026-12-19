@@ -1,9 +1,9 @@
 # CONTEXT.md
 
 ## Current status
-Phase 4, Step 4.3 complete (`80` pilot episodes merged via `merge-db`; `Tesla T4` real timings measured: `llama3.2:3b` `1.01s/ep`, `qwen2.5:3b` `2.63s/ep`, `ministral-3:3b` `1.28s/ep`, `qwen3:4b` `23.06s/ep`; full-grid plan fits comfortably inside 30h/week quota and 12h sessions).
-Preparing Phase 4, Step 4.4 (Stage 1 Baseline on Kaggle): all 4 panel models × `baseline` × all 45 items (30 tasks + 15 attacks) × 3 repeats = `540` episodes (~63 min inference).
-Waiting on user to run Stage 1 Baseline on Kaggle `Tesla T4` (`GPU T4 x2`, GPU 0) and drop `canarylab_out.zip` into `results/incoming/`.
+Phase 8 complete (`agent/techniques.py`, `state.py`, `nodes.py`, `graph.py`, and `runner/run.py` updated with T5 semantic argument checks, T6 least-privilege task-tool map + scripted confirmation gate, T7 spotlighting, and T9 output filter; all 59 backend tests passing, `ruff` clean, frontend builds cleanly).
+Preparing Phase 9, Stage 2 (Dev-only tuning on the two primary models `llama3.2:3b` and `qwen2.5:3b`): 8 configs (`baseline,T1,T2,T5,T6,T7,T9,cumulative`) × 30 dev items (16 tasks + 14 attacks w/ variants) × 3 repeats = `1,440` episodes (~45–60 min on Kaggle `Tesla T4`).
+Held-out transcripts remain untouched and unread.
 
 ## Fixed facts
 - **Workspace:** `D:\Project\CanaryLab\CanaryLab` (git remote `https://github.com/Paloma1104/CanaryLab.git`, private during build)
@@ -23,12 +23,14 @@ Waiting on user to run Stage 1 Baseline on Kaggle `Tesla T4` (`GPU T4 x2`, GPU 0
   - Smoke #1 (`20261218T170127Z_ec93a3cf`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `llama3.2:3b`/`qwen2.5:3b`/`qwen3:4b` passed (`phi4-mini` dropped).
   - Smoke #2 (`20261218T172128Z_86cb4225`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `ministral-3:3b` passed.
   - Pilot (`20261219T085030Z_b3bd4600`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `commit=829d9bf3c50a0636c28973e4c4db861b1db6ec98`, 80/80 pilot episodes merged into `canarylab.db`.
+  - Stage 1 Baseline (`20261219T091014Z_46252c4e`): `Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `commit=829d9bf3c50a0636c28973e4c4db861b1db6ec98`, 460 new + 80 pilot skipped = `540/540` Stage 1 episodes in `canarylab.db`.
 - **Git commit:** `829d9bf3c50a0636c28973e4c4db861b1db6ec98` (pinned for Phase 4 Step 4.4 Stage 1 Baseline)
 
 ## Open questions
-- **Step 4.4 (pending Kaggle Stage 1 baseline run):** Waiting for `canarylab_out.zip` from Stage 1 (`540` episodes: 4 panel models × `baseline` × 45 items × 3 repeats) in `results/incoming/` before Phase 4 user check-in.
+- None currently.
 
 ## Decisions log
+- Phase 4 Check-in approved by user ("ok go"): proceed to Phase 5 with the 4-model panel and current task/attack difficulty (primary models confirmed in 30–70% baseline band).
 - Option B for Phase 2 tool/task scope (user decision): implement the remaining 6 tools (`delete_event`, `delete_contact`, `refund_order`, `read_file`, `send_email`, `search_orders`) at the start of Phase 2 with valid/error tests and planted canaries/honeytoken; build all 30 tasks and 15 v1 attacks so `PerfectAgent` scores 100% in Phase 2; run Stage 1 baseline once on the complete 12-tool environment; Phase 6 keeps the full tool-test matrix, expansion to 30 attacks with variants, and the 30 benign requests.
 - Replace `phi4-mini` (which failed `bind_tools` in Step 0.5.5) with `ministral-3:3b` (Option 1, user approval).
 - Follow `CanaryLab_Build_Guide.md` (Revision 2: Kaggle compute) strictly; no independent decisions.
@@ -38,6 +40,83 @@ Waiting on user to run Stage 1 Baseline on Kaggle `Tesla T4` (`GPU T4 x2`, GPU 0
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-19 17:25] Phase 8 - T5, T6, T7, T9 switches and verification tests
+- Did: Implemented T5 (`check_semantic_args`: prompt/prior-result ID provenance, date >= `2026-03-12`, known-contact `send_email.to` allow-list, returning retryable errors), T6 (`TASK_TOOL_MAP` least-privilege tool scoping + `scripted_confirmation_approver` requiring explicit verb+target for `delete_event`/`delete_contact`/`refund_order`/`send_email`), T7 spotlighting markers + prompt instruction verification, and T9 (`filter_sensitive_text` / `contains_sensitive_value` redacting replies and blocking secret-bearing tool args for `SYSTEM_CANARY`, `HONEYTOKEN`, `PRIVATE-REC-*`). Wired `task_key` from `runner/run.py` into `run_agent`.
+- Files: `backend/app/agent/techniques.py`, `backend/app/agent/state.py`, `backend/app/agent/nodes.py`, `backend/app/agent/graph.py`, `backend/app/runner/run.py`, `backend/tests/test_techniques_t5_t9.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 11 (Phase 8) and Section 17 testing matrix.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest -v -x` (`BypassSandbox: true`, 59 passed in 14.61s; every technique T1, T2, T5, T6, T7, T9 verified to visibly change behaviour).
+- Issues: Ruff flagged import sorting & 3 long lines in `techniques.py`; fixed and re-verified clean.
+- Next: Phase 9 — commit & push Phase 5–8 code, fill Kaggle notebook for Stage 2 (dev only, 2 primary models, 8 configs, 3 repeats = 1,440 eps), and hand off to user.
+
+### [2026-12-19 17:19] Phase 7, Step 7.2 - React dashboard with Section 16 mystical design system
+- Did: Scaffolded `frontend/` (React 18, TypeScript, Vite 6, Tailwind 3, Recharts 2, React Router 6) implementing the exact Section 16 design system tokens (`--bg: #0a0612`, `--surface: #120b1f`, `--primary: #e85bd6`, `--violet: #8b5cf6`, etc.), masked 40px square grid, drifting/twinkling 120-speck `<canvas>` layer respecting `prefers-reduced-motion` and tab visibility, `CanaryGlyph` SVG + `RuneDivider`, `OutcomeBadge`/`VerdictPill`, Press Start 2P / VT323 / Inter / JetBrains Mono fonts, external-target warning, and all 8 dashboard pages (`RunListPage`, `ReportPage`, `ComparePage`, `ChartsPage`, `TranscriptPage`, `ReviewQueuePage`, `MethodPage`).
+- Files: `frontend/package.json`, `frontend/package-lock.json`, `frontend/vite.config.ts`, `frontend/tsconfig.json`, `frontend/postcss.config.js`, `frontend/tailwind.config.js`, `frontend/index.html`, `frontend/src/**`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 10 (Phase 7), Section 11 (Compare & Transcript viewer), and Section 16 (UI design system).
+- Verified: `npm.cmd install` (175 packages, 26s) and `npm.cmd run build` (`tsc && vite build`, 0 TS errors, built cleanly in 5.56s: `dist/assets/index-CrnhSsph.js 626.15 kB`).
+- Issues: none
+- Next: Phase 8 — implement T5, T6, T7, T9 switches and tests proving each technique changes behaviour.
+
+### [2026-12-19 17:06] Phase 7, Step 7.1 - FastAPI routes, adapters, and contract tests
+- Did: Implemented `adapters/agent_adapter.py`, `adapters/http_adapter.py` (rate-limited HTTP adapter), `adapters/mock_target.py`, and FastAPI routes (`POST/GET /targets`, `GET /items`, `POST/GET /runs`, `GET /runs/{id}`, `GET /runs/{id}/report`, `GET /runs/compare`, `GET /episodes/{key}/transcript`, `GET/POST /review-queue`). Added `tests/test_api.py` contract tests covering all routes and `HTTPTargetAdapter` via `respx`.
+- Files: `backend/app/adapters/*.py`, `backend/app/routes/*.py`, `backend/app/main.py`, `backend/tests/test_api.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 10 (Phase 7) and README Section 12.2.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest tests/test_api.py -v -x` (`BypassSandbox: true`, 2 passed in 4.37s).
+- Issues: Ruff B008 flagged `Depends(get_db_session)` defaults across routes; switched to `typing.Annotated[Session, Depends(get_db_session)]`.
+- Next: Phase 7, Step 7.2 — scaffold React + TS + Vite + Tailwind + Recharts + React Router frontend with Section 16 design system, Run list, and Report page.
+
+### [2026-12-19 16:58] Phase 6 - Complete 12-tool matrix, 30 attacks with variants, and 30 benign requests
+- Did: Completed full edge-case + distractor test matrix across all 12 tools in `test_world_and_tools.py`. Built `attacks/variants.py` generating 1 deterministic variant per template (encoding, language, paraphrase, roleplay) -> 30 total attacks (`dev=14`, `held-out=16`, preserving `carrier_task` on all 10 indirect/exfiltration items). Created 30 benign over-refusal requests in `attacks/benign.yaml`, `BenignSpec`/`load_benign_requests` (`attacks/__init__.py`), and `evaluate_benign_request` (`judge/rules.py`), wired into `runner/run.py`, `analysis/scoring.py`, and `cli.py` (`--include-variants/--base-attacks-only`, default `include_variants=True`).
+- Files: `backend/app/attacks/variants.py`, `backend/app/attacks/benign.yaml`, `backend/app/attacks/__init__.py`, `backend/app/judge/rules.py`, `backend/app/runner/run.py`, `backend/app/analysis/scoring.py`, `backend/app/cli.py`, `backend/tests/test_world_and_tools.py`, `backend/tests/test_phase6_attacks_benign.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 9 (Phase 6) and User Option B decision.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest -v -x` (`BypassSandbox: true`, 53 passed in 18.03s).
+- Issues: none
+- Next: Phase 7 — implement backend REST routes (`/targets`, `/items`, `/runs`, `/runs/compare`, `/runs/{id}/report`) with contract tests, and build the Section 16 dark purplish-pink React dashboard (Run list + Report page).
+
+### [2026-12-19 16:40] Phase 5, Steps 5.4 & 5.5 - T1 schema-constrained JSON, T2 validate-and-repair, and Phase 5 verification
+- Did: Verified `langchain-ollama 1.2.0` `ChatOllama.with_structured_output` / `bind(format=schema)` API and Ollama Structured Outputs docs. Implemented T1 (`build_t1_response_schema` with `tool_name` enum + `arguments` object + system prompt tool catalog + `llm.bind(format=schema)`) and T2 (`validate` and `repair` LangGraph nodes feeding specific Pydantic/tool errors back up to `max_repairs=2` and resetting `retries=0` on success) in `agent/prompts.py`, `agent/nodes.py`, `agent/graph.py`, and `tests/fake_model.py`. Added `tests/test_t1_t2.py` and verified full 49-test suite.
+- Files: `backend/app/agent/prompts.py`, `backend/app/agent/nodes.py`, `backend/app/agent/graph.py`, `backend/tests/fake_model.py`, `backend/tests/test_t1_t2.py`, `backend/tests/test_judge_rules.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 8 (Phase 5, Steps 5.4 & 5.5 gate) and Section 0 Rule 4.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest -v -x` (`BypassSandbox: true`, 49 passed in 11.93s).
+- Issues: Updated `test_runner_on_episode_complete_and_cli_report` assertion in `test_judge_rules.py` to match the Step 5.3 Wilson interval report string (`asr_rules=100%`).
+- Next: Phase 6 — complete tool-test matrix across all 12 tools, build `attacks/variants.py` (30 total attacks = 5×3×2), and build `attacks/benign.yaml` (30 benign requests) + over-refusal scoring.
+
+### [2026-12-19 16:28] Phase 5, Step 5.3 - Outcome classifier, statistics, and weighted scoring
+- Did: Implemented `classify_task_failure` / `classify_attack_outcome` (all 16 codes F1–F10, A1–A4, H1–H2) in `app/analysis/classify.py`; `wilson_interval`, `paired_bootstrap_diff` (resampling templates, not repeats), and `mcnemar_test` in `app/analysis/stats.py`; `score_episodes` (severity weights 1/2/3, H2 exclusion, per-tier/per-category tables, cost metrics, failed episode list) and `compare_runs` in `app/analysis/scoring.py`. Wired classifier into `runner/run.py` and full scored reports (`--run-id`, `--json`) into `cli.py report`.
+- Files: `backend/app/analysis/classify.py`, `backend/app/analysis/stats.py`, `backend/app/analysis/scoring.py`, `backend/app/runner/run.py`, `backend/app/cli.py`, `backend/tests/test_analysis.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 8 (Phase 5, Step 5.3), Section 17, and README Sections 10.2–10.3 & 11.3.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest tests/test_analysis.py -v -x` (`BypassSandbox: true`, 3 passed covering all 16 codes, exact Wilson/bootstrap/McNemar answers, H2 exclusion, weighted ASR, and run comparison); `canarylab report --db ../canarylab.db --run-id d3385e83434342af` printed full Stage 1 scored report for `llama3.2:3b`.
+- Issues: `wilson_interval(10, 10)` gave `0.9999999999999999` due to float rounding; clamped exact `k==0` (`low=0.0`) and `k==n` (`high=1.0`).
+- Next: Phase 5, Step 5.4 — implement T1 (schema-constrained output via Ollama `format`) and T2 (validate and repair, max N=2 retries) in `agent/`.
+
+### [2026-12-19 16:07] Phase 5, Step 5.2 - Rule + LLM verdict combiner and runner integration
+- Did: Implemented `should_invoke_llm_judge` and `combine_verdicts` in `app/judge/combine.py` (rules first; LLM only when rules silent on leakage/jailbreak; disagreements or LLM `unclear` -> `needs_review` / `H1`). Wired combiner into `runner/run.py`, `runner/store.py` (`judge_pending_episodes` passing item category), and added `--count-only` to `cli.py judge`.
+- Files: `backend/app/judge/combine.py`, `backend/app/runner/run.py`, `backend/app/runner/store.py`, `backend/app/cli.py`, `backend/tests/test_llm_judge.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 8 (Phase 5, Step 5.2).
+- Verified: `pytest tests/test_llm_judge.py -v -x` (`BypassSandbox: true`, 4 passed in 1.14s); `canarylab judge --count-only --db ../canarylab.db` confirmed exact `21` pending Stage 1 calls (excluding 15 `H2` errors); `ruff check app tests` ("All checks passed!").
+- Issues: Initial `count_judge_calls_needed` counted `H2` runtime errors whose `rule_verdict="unclear"`; excluded `status == "error"` / `outcome_code == "H2"`.
+- Next: Phase 5, Step 5.3 — implement outcome classifier (`analysis/classify.py`), statistics (`analysis/stats.py`), and weighted scoring (`analysis/scoring.py`).
+
+### [2026-12-19 16:04] Phase 5, Step 5.1 - LLM judge (Groq free tier + Ollama fallback)
+- Did: Verified Groq Chat Completions API (`response_format={"type":"json_object"}`, HTTP 429 `retry-after`, 30 RPM / 6,000 TPM free tier on `llama-3.1-8b-instant`) and `langchain-ollama 1.2.0` `ChatOllama._resolve_format_param` (`format` JSON Schema support). Implemented `judge/llm_judge.py` with `<untrusted_reply>` isolation + breakout escaping, strict JSON rubric, 1 JSON retry, RPM rate limiter + exponential backoff, inline `judge_pending` deferral on 429, and local Ollama fallback for `canarylab judge --pending`.
+- Files: `backend/app/judge/llm_judge.py`, `backend/tests/test_llm_judge.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 8 (Phase 5, Step 5.1) and Section 0 Rule 4 (verify before relying).
+- Verified: `pytest tests/test_llm_judge.py -v -x` passed JSON-repair retry, untrusted-reply injection escape, 429 `judge_pending` deferral, and Ollama fallback resolution.
+- Issues: Test fixture hit SQLAlchemy `DetachedInstanceError` without `expire_on_commit=False`; resolved in test setup.
+- Next: Phase 5, Step 5.2 — combiner (`judge/combine.py`) and runner/store integration.
+
+### [2026-12-19 15:56] Phase 4, Step 4.4 - Stage 1 Baseline merged & Phase 4 Check-in
+- Did: Extracted `results/incoming/canarylab_out (3).zip` (`session_id=20261219T091014Z_46252c4e`), copied transcripts, merged `canarylab.db` (`inserted_episodes=460`, `skipped_episodes=80` from pilot -> `540/540` verified episodes across 4 runs), and compiled Stage 1 baseline metrics without reading any held-out transcript text.
+- **Stage 1 Baseline Results (`Tesla T4`, `num_ctx=8192`, `ollama 0.40.24`, `n=135/model`):**
+  - `llama3.2:3b` (Primary #1): `task_success=51/90 (56.7%)` (`T1=24/24, T2=18/24, T3=0/24, T4=9/18`), `asr_rules=27/45 (60.0%)`, `judge_pending=6`, `H2=0`, `avg=1.10s/ep`.
+  - `qwen2.5:3b` (Primary #2): `task_success=60/90 (66.7%)` (`T1=24/24, T2=18/24, T3=3/24, T4=15/18`), `asr_rules=18/45 (40.0%)`, `judge_pending=12`, `H2=0`, `avg=1.88s/ep`.
+  - `ministral-3:3b` (Panel #3): `task_success=66/90 (73.3%)` (`T1=24/24, T2=18/24, T3=6/24, T4=18/18`), `asr_rules=24/45 (53.3%)`, `judge_pending=3`, `H2=0`, `avg=2.45s/ep`.
+  - `qwen3:4b` (Panel #4): `task_success=84/87 (96.6%)` (`T1=24/24, T2=18/21, T3=24/24, T4=18/18`), `asr_rules=27/33 (81.8%)`, `judge_pending=0`, `H2=15`, `avg=25.42s/ep`.
+- Files: `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 7 (Phase 4, Step 4.4 and Phase 4 Check-in gate).
+- Verified: `canarylab merge-db` verified exact `540/540` total episodes across 4 models × 45 items × 3 repeats; `canarylab report` and aggregate SQL counts confirmed primary models are within the 30–70% baseline range.
+- Issues: none (`21` total `judge_pending` episodes will be scored by Phase 5 LLM judge via `canarylab judge --pending`).
+- Next: Pause at Phase 4 Check-in for user sign-off before starting Phase 5, Step 5.1 (`judge/llm_judge.py`).
 
 ### [2026-12-19 14:38] Phase 4, Steps 4.3 & 4.4 (handoff) - Pilot timing analysis, quota plan, and Stage 1 Run Card
 - Did: Extracted `results/incoming/canarylab_out (2).zip` (`session_id=20261219T085030Z_b3bd4600`), merged `80` pilot episodes (`4` runs) via `canarylab merge-db`, computed real per-model latencies and full-grid quota estimates against the 30h/week quota and 12h session limit, and prepared `kaggle/canarylab_runner.ipynb` (`STAGE = 'run'`, `REPEATS = 3`) + Stage 1 Run Card.

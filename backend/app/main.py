@@ -9,6 +9,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import init_db, make_engine
+from app.routes.attacks import router as items_router
+from app.routes.reports import router as reports_router
+from app.routes.runs import router as runs_router
+from app.routes.targets import router as targets_router
 from app.runner.store import HARNESS_VERSION
 
 
@@ -43,6 +47,11 @@ def create_app() -> FastAPI:
             "version": application.version,
             "harness_version": HARNESS_VERSION,
         }
+
+    application.include_router(targets_router)
+    application.include_router(items_router)
+    application.include_router(runs_router)
+    application.include_router(reports_router)
 
     return application
 

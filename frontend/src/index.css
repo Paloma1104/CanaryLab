@@ -1,0 +1,155 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #0a0612;
+  --surface: #120b1f;
+  --surface-2: #1a1030;
+  --border: #2b1a45;
+  --primary: #e85bd6;
+  --violet: #8b5cf6;
+  --glow: rgba(232, 91, 214, 0.35);
+  --text: #f4e9ff;
+  --muted: #a58bc9;
+  --ok: #5eead4;
+  --warn: #fbbf24;
+  --bad: #fb7185;
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  min-height: 100%;
+}
+
+/* Section 16: 1px 40px square grid masked toward edges */
+.arcane-grid {
+  background-image:
+    linear-gradient(to right, rgba(139, 92, 246, 0.1) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(139, 92, 246, 0.1) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, #000 35%, transparent 100%);
+}
+
+/* Soft ambient glows */
+.ambient-glow-top {
+  background: radial-gradient(circle, rgba(232, 91, 214, 0.18) 0%, transparent 65%);
+  filter: blur(72px);
+}
+
+.ambient-glow-bottom {
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.16) 0%, transparent 65%);
+  filter: blur(80px);
+}
+
+/* Cards */
+.arcane-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(244, 233, 255, 0.04);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.arcane-card:hover {
+  border-color: var(--primary);
+  box-shadow: inset 0 1px 0 rgba(232, 91, 214, 0.1), 0 0 18px rgba(232, 91, 214, 0.22);
+}
+
+/* Buttons */
+.btn-primary {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--violet) 100%);
+  color: #12061e;
+  font-weight: 600;
+  border-radius: 8px;
+  box-shadow: 0 0 14px var(--glow);
+  transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 0 22px rgba(232, 91, 214, 0.55);
+  transform: translateY(-1px);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--primary);
+  background-color: var(--surface-2);
+}
+
+/* Visible focus rings for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcane-card,
+  .btn-primary,
+  .btn-ghost {
+    transition: none;
+  }
+}
+
+/* Dense monospace tables */
+.arcane-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.arcane-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: var(--surface-2);
+  color: var(--muted);
+  text-align: left;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.arcane-table tbody td {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid rgba(43, 26, 69, 0.65);
+  vertical-align: top;
+}
+
+.arcane-table tbody tr:hover {
+  background-color: rgba(26, 16, 48, 0.75);
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--violet);
+}

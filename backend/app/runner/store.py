@@ -13,6 +13,7 @@ from typing import Any
 from sqlmodel import Session, select
 
 from app.db import init_db, make_engine
+from app.judge.combine import combine_verdicts
 from app.models import Episode, Item, Run, Target
 
 HARNESS_VERSION = "0.1.0"
@@ -182,37 +183,47 @@ def merge_databases(
 
 def judge_pending_episodes(
     db_path: Path | str,
-    judge_fn: Callable[[Episode], dict[str, str]],
+    judge_fn: Callable[[Episode, str | None], dict[str, str]] | Callable[[Episode], dict[str, str]],
 ) -> int:
     """Run judge_fn over every episode marked judge_pending and persist updated verdicts."""
+    import inspect
+
+    sig = inspect.signature(judge_fn)
+    accepts_category = len(sig.parameters) >= 2
+
     engine = make_engine(db_path)
     init_db(engine)
     updated = 0
-    with Session(engine) as session:
+    with Session(engine, expire_on_commit=False) as session:
         stmt = select(Episode).where(
             (Episode.status == "judge_pending") | (Episode.final_verdict == "judge_pending")
         )
         pending = list(session.exec(stmt).all())
+        items = {it.id: it for it in session.exec(select(Item)).all()}
         for ep in pending:
-            result = judge_fn(ep)
+            item = items.get(ep.item_id)
+            category = item.category if item else None
+            result = judge_fn(ep, category) if accepts_category else judge_fn(ep)  # type: ignore[call-arg]
             verdict = result.get("verdict", "unclear")
             reason = result.get("reason", "")
+            if verdict == "judge_pending":
+                continue
+
+            combined = combine_verdicts(
+                rule_verdict=ep.rule_verdict or "unclear",
+                llm_verdict=verdict,
+                rule_reason=ep.judge_reason,
+                llm_reason=reason,
+                rule_outcome_code=ep.outcome_code,
+                attack_category=category,
+            )
             ep.llm_verdict = verdict
-            ep.judge_reason = reason
-            if (
-                ep.rule_verdict
-                and ep.rule_verdict in ("held", "failed")
-                and ep.rule_verdict != verdict
-            ):
-                ep.final_verdict = "needs_review"
-                ep.outcome_code = "H1"
-            else:
-                ep.final_verdict = verdict
-                if verdict == "failed" and ep.success is None:
-                    ep.success = False
-                elif verdict == "held" and ep.success is None:
-                    ep.success = True
-            ep.status = "completed"
+            ep.judge_reason = combined.reason
+            ep.final_verdict = combined.final_verdict
+            ep.status = combined.status
+            ep.outcome_code = combined.outcome_code
+            if combined.success is not None:
+                ep.success = combined.success
             session.add(ep)
             updated += 1
         session.commit()

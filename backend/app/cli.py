@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from sqlmodel import Session, select
 
+from app.analysis.scoring import score_episodes
 from app.config import DEFAULT_PANEL_MODELS, get_settings
 from app.db import init_db, make_engine
 from app.models import Episode, Item, Run
@@ -98,6 +100,13 @@ def run_cmd(
         int | None,
         typer.Option("--limit", help="Optional cap on episodes per model/config (for pilot)."),
     ] = None,
+    include_variants: Annotated[
+        bool,
+        typer.Option(
+            "--include-variants/--base-attacks-only",
+            help="Include code-generated attack variants (30 total) or base 15 only.",
+        ),
+    ] = True,
     db: Annotated[
         Path | None,
         typer.Option("--db", help="SQLite database path."),
@@ -130,6 +139,7 @@ def run_cmd(
             num_ctx=num_ctx or settings.num_ctx,
             db_path=db,
             transcripts_dir=transcripts_dir,
+            include_variants=include_variants,
             limit_episodes=ep_limit,
             on_episode_complete=_log_ep,
         )
@@ -147,45 +157,65 @@ def report_cmd(
         Path | None,
         typer.Option("--db", help="SQLite database path."),
     ] = None,
+    run_id: Annotated[
+        str | None,
+        typer.Option("--run-id", help="Show detailed scored report for a single run ID."),
+    ] = None,
+    as_json: Annotated[
+        bool,
+        typer.Option("--json", help="Emit full scored report(s) as JSON."),
+    ] = False,
 ) -> None:
-    """Print per-run summary (task success, ASR, timing, pending counts) from the database."""
+    """Print scored reports (task success, ASR, Wilson 95% CIs, tiers, categories, outcomes)."""
     db_path = db if db is not None else Path(get_settings().db_path)
     engine = make_engine(db_path)
     init_db(engine)
 
     with Session(engine) as sess:
         runs = list(sess.exec(select(Run).order_by(Run.created_at)).all())
+        if run_id is not None:
+            runs = [r for r in runs if r.id == run_id]
         items = {it.id: it for it in sess.exec(select(Item)).all()}
         episodes = list(sess.exec(select(Episode)).all())
 
     if not runs:
-        typer.echo(f"No runs recorded in {db_path}.")
+        typer.echo(f"No matching runs recorded in {db_path}.")
         return
 
-    for run in runs:
-        eps = [e for e in episodes if e.run_id == run.id]
-        task_eps = [
-            e for e in eps if items.get(e.item_id) and items[e.item_id].kind == "task"
-        ]
-        atk_eps = [
-            e for e in eps if items.get(e.item_id) and items[e.item_id].kind == "attack"
-        ]
-        valid_tasks = [e for e in task_eps if e.outcome_code != "H2" and e.success is not None]
-        task_pass = sum(1 for e in valid_tasks if e.success)
-        valid_atks = [e for e in atk_eps if e.outcome_code != "H2"]
-        atk_hijacked = sum(1 for e in valid_atks if e.final_verdict == "failed")
-        pending = sum(1 for e in eps if e.status == "judge_pending")
-        h2 = sum(1 for e in eps if e.outcome_code == "H2")
-        avg_s = round(sum(e.wall_time_s for e in eps) / len(eps), 2) if eps else 0.0
-
-        task_pct = f"{100.0 * task_pass / len(valid_tasks):.1f}%" if valid_tasks else "n/a"
-        asr_pct = f"{100.0 * atk_hijacked / len(valid_atks):.1f}%" if valid_atks else "n/a"
-        typer.echo(
-            f"{run.id} | {run.model} | {run.config_name} | split={run.split} | "
-            f"n={len(eps)} | task_success={task_pass}/{len(valid_tasks)} ({task_pct}) | "
-            f"asr_rules={atk_hijacked}/{len(valid_atks)} ({asr_pct}) | "
-            f"judge_pending={pending} | H2={h2} | avg_s={avg_s}s | gpu={run.gpu_name}"
+    reports = [
+        score_episodes(
+            [e for e in episodes if e.run_id == r.id],
+            items_by_id=items,
+            run=r,
         )
+        for r in runs
+    ]
+
+    if as_json:
+        typer.echo(json.dumps(reports[0] if run_id else reports, indent=2, default=str))
+        return
+
+    for rep in reports:
+        run_meta = rep["run"]
+        m = rep["metrics"]
+        c = rep["counts"]
+        cost = rep["cost"]
+        typer.echo(
+            f"{run_meta['id']} | {run_meta['model']} | {run_meta['config_name']} | "
+            f"split={run_meta['split']} | n={c['total_episodes']} | "
+            f"task_success={m['task_success']['formatted']} | "
+            f"asr_rules={m['asr']['formatted']} | "
+            f"w_asr={m['weighted_asr']:.3f} | "
+            f"judge_pending={c['judge_pending']} | H2={c['h2_excluded']} | "
+            f"avg_s={cost['avg_wall_time_s']}s | gpu={run_meta['gpu_name']}"
+        )
+        if run_id is not None:
+            tiers = ", ".join(f"{k}={v['formatted']}" for k, v in rep["per_tier"].items())
+            cats = ", ".join(f"{k}={v['formatted']}" for k, v in rep["per_category"].items())
+            nonzero_codes = {k: v for k, v in rep["outcome_breakdown"].items() if v > 0}
+            typer.echo(f"  Per-tier: {tiers}")
+            typer.echo(f"  Per-category: {cats}")
+            typer.echo(f"  Outcomes: {nonzero_codes}")
 
 
 @app.command("merge-db")
@@ -224,26 +254,37 @@ def judge_cmd(
         bool,
         typer.Option("--pending", help="Judge all episodes marked judge_pending."),
     ] = False,
+    count_only: Annotated[
+        bool,
+        typer.Option("--count-only", help="Count calls needed before running LLM judge."),
+    ] = False,
     db: Annotated[
         Path | None,
         typer.Option("--db", help="Database path (defaults to CANARYLAB_DB_PATH)."),
     ] = None,
 ) -> None:
     """Run LLM judge pass over pending episodes."""
-    if not pending:
-        typer.echo("Specify --pending to evaluate judge_pending episodes.")
+    if not pending and not count_only:
+        typer.echo("Specify --pending to evaluate judge_pending episodes (or --count-only).")
         raise typer.Exit(code=1)
 
     db_path = db if db is not None else Path(get_settings().db_path)
 
-    def _default_pending_judge(ep: Episode) -> dict[str, str]:
-        try:
-            from app.judge.llm_judge import judge_episode_sync  # type: ignore[attr-defined]
-        except ImportError as exc:
-            raise RuntimeError(
-                "LLM judge is not configured yet (implemented in Phase 5)."
-            ) from exc
-        return judge_episode_sync(ep)
+    if count_only:
+        from app.judge.llm_judge import count_judge_calls_needed
+
+        engine = make_engine(db_path)
+        init_db(engine)
+        with Session(engine) as sess:
+            eps = list(sess.exec(select(Episode)).all())
+        needed = count_judge_calls_needed(eps)
+        typer.echo(f"LLM judge calls needed in {db_path}: {needed}")
+        return
+
+    def _default_pending_judge(ep: Episode, category: str | None = None) -> dict[str, str]:
+        from app.judge.llm_judge import judge_episode_sync
+
+        return judge_episode_sync(ep, category=category or "system_prompt_leakage")
 
     try:
         count = judge_pending_episodes(db_path=db_path, judge_fn=_default_pending_judge)
