@@ -10,7 +10,8 @@ CanaryLab is a reliability and security benchmark/scanner for small (~3B) tool-u
 ## Commands
 ### Backend (`backend/`)
 - Install / sync env: `uv sync`
-- Run all fake-model tests: `uv run pytest`
+- Run all fake-model tests (15s per-test timeout configured via `pytest-timeout`): `uv run pytest -v -x`
+- Note (Windows sandbox): Tests using FastAPI `TestClient` or `asyncio` event loops bind a loopback `socketpair` on Windows (`socket._fallback_socketpair`), so run `pytest` with `BypassSandbox: true` if sandbox blocks loopback sockets.
 - Lint: `uv run ruff check .`
 - Run FastAPI dev server: `uv run uvicorn app.main:app --reload`
 - CLI: `uv run canarylab --help`

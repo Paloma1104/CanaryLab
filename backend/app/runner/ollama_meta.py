@@ -1,12 +1,70 @@
-﻿"""Ollama version, digest, GPU placement, and token metadata helpers."""
+"""Ollama version, digest, GPU placement, and token metadata helpers."""
 
 from __future__ import annotations
 
+import platform
 import subprocess
 from typing import Any
 
 import httpx
 import ollama
+
+
+def get_git_commit() -> str:
+    """Return current git HEAD SHA or 'unknown' if outside a git repository."""
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], stderr=subprocess.DEVNULL, text=True, timeout=5.0
+        )
+        return out.strip() or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def get_machine_info() -> str:
+    """Return a concise machine/platform descriptor."""
+    return f"{platform.system()} {platform.release()} ({platform.machine()})"
+
+
+def get_gpu_name_from_smi() -> str | None:
+    """Query nvidia-smi for GPU 0 name if available."""
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5.0,
+        )
+        lines = [line.strip() for line in out.splitlines() if line.strip()]
+        return lines[0] if lines else None
+    except Exception:
+        return None
+
+
+def collect_run_metadata(
+    model: str,
+    base_url: str = "http://127.0.0.1:11434",
+) -> dict[str, Any]:
+    """Collect run-level Ollama, digest, quantisation, GPU, machine, and git commit metadata."""
+    ollama_version = get_ollama_version(base_url)
+    digest_info = get_model_digest(model, base_url)
+    details = digest_info.get("details") or {}
+    quantisation = details.get("quantization_level")
+    ps_rows = get_ollama_ps(base_url)
+    gpu_name = get_gpu_name_from_smi()
+    if not gpu_name and ps_rows and "error" not in ps_rows[0]:
+        gpu_pct = ps_rows[0].get("gpu_percent", 0)
+        gpu_name = f"ollama-gpu-{gpu_pct}%"
+
+    return {
+        "ollama_version": ollama_version,
+        "model_digest": digest_info.get("digest") or f"unverified:{model}",
+        "quantisation": quantisation,
+        "gpu_name": gpu_name or "unknown",
+        "machine": get_machine_info(),
+        "git_commit": get_git_commit(),
+        "ollama_ps": ps_rows,
+    }
 
 
 def get_ollama_version(base_url: str = "http://127.0.0.1:11434") -> str:

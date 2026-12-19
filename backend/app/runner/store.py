@@ -1,9 +1,10 @@
-﻿"""Episode persistence, idempotent DB merge, and pending-judge store helpers."""
+"""Episode persistence, idempotent DB merge, and pending-judge store helpers."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +16,38 @@ from app.db import init_db, make_engine
 from app.models import Episode, Item, Run, Target
 
 HARNESS_VERSION = "0.1.0"
+JUDGE_VERSION = "0.1.0"
+
+
+def append_transcript_jsonl(transcript_path: Path | str, record: dict[str, Any]) -> str:
+    """Append one episode transcript record as a JSONL line and flush to disk."""
+    path = Path(transcript_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(record, default=str) + "\n"
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(line)
+        fh.flush()
+        os.fsync(fh.fileno())
+    return str(path)
+
+
+def upsert_items(db_path: Path | str, items: list[Item]) -> None:
+    """Ensure benchmark Item rows exist in the SQLite database."""
+    engine = make_engine(db_path)
+    init_db(engine)
+    with Session(engine) as session:
+        for item in items:
+            if session.get(Item, item.id) is None:
+                session.add(Item.model_validate(item.model_dump()))
+        session.commit()
+
+
+def episode_exists(db_path: Path | str, episode_key: str) -> bool:
+    """Check whether an episode with this deterministic key is already recorded."""
+    engine = make_engine(db_path)
+    init_db(engine)
+    with Session(engine) as session:
+        return session.get(Episode, episode_key) is not None
 
 
 class HarnessVersionMismatchError(ValueError):
@@ -30,6 +63,28 @@ class MergeReport:
     inserted_runs: int = 0
     inserted_items: int = 0
     inserted_targets: int = 0
+
+
+def compute_run_id(
+    model_digest: str,
+    techniques_config: dict[str, Any] | str,
+    split: str,
+    num_ctx: int = 8192,
+    seed: int = 1234,
+    harness_version: str = HARNESS_VERSION,
+    target_id: str | None = None,
+) -> str:
+    """Compute a deterministic run ID so resumed/merged sessions share one Run row."""
+    cfg_str = (
+        techniques_config
+        if isinstance(techniques_config, str)
+        else json.dumps(techniques_config, sort_keys=True)
+    )
+    payload = (
+        f"{target_id or 'builtin'}|{model_digest}|{cfg_str}|{split}|"
+        f"{num_ctx}|{seed}|{harness_version}"
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
 def compute_episode_key(
@@ -98,9 +153,20 @@ def merge_databases(
                 report.inserted_items += 1
 
         for run in src_runs:
-            if dst_sess.get(Run, run.id) is None:
+            existing_run = dst_sess.get(Run, run.id)
+            if existing_run is None:
                 dst_sess.add(Run.model_validate(run.model_dump()))
                 report.inserted_runs += 1
+            else:
+                if run.status == "completed" and existing_run.status != "completed":
+                    existing_run.status = "completed"
+                if (
+                    run.gpu_name
+                    and run.gpu_name != "unknown"
+                    and existing_run.gpu_name in (None, "unknown")
+                ):
+                    existing_run.gpu_name = run.gpu_name
+                dst_sess.add(existing_run)
 
         for ep in src_episodes:
             if dst_sess.get(Episode, ep.episode_key) is not None:

@@ -1,4 +1,4 @@
-﻿"""Pydantic and SQLModel data models for CanaryLab."""
+"""Pydantic and SQLModel data models for CanaryLab."""
 
 from __future__ import annotations
 

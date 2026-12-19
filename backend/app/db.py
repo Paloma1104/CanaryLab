@@ -1,4 +1,4 @@
-﻿"""SQLite engine and session helpers."""
+"""SQLite engine and session helpers."""
 
 from __future__ import annotations
 
@@ -28,8 +28,13 @@ def init_db(engine: Engine) -> None:
 
 
 def get_session(db_path: str | Path | None = None) -> Generator[Session, None, None]:
-    """Yield a SQLModel Session for FastAPI dependencies or CLI commands."""
+    """Yield a SQLModel Session for a specific database path (CLI/tests)."""
     engine = make_engine(db_path)
     init_db(engine)
-    with Session(engine) as session:
+    with Session(engine, expire_on_commit=False) as session:
         yield session
+
+
+def get_db_session() -> Generator[Session, None, None]:
+    """FastAPI dependency yielding a SQLModel Session using configured db_path."""
+    yield from get_session(None)

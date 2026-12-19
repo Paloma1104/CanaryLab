@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -16,6 +17,7 @@ class FakeScriptedResponse:
 
     content: str = ""
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    invalid_tool_calls: list[dict[str, Any]] = field(default_factory=list)
     prompt_tokens: int = 42
     completion_tokens: int = 18
     delay_seconds: float = 0.0
@@ -24,7 +26,7 @@ class FakeScriptedResponse:
 
 
 class ScriptedFakeChatModel:
-    """Drop-in minimal fake for ChatOllama supporting bind_tools, invoke, and ainvoke."""
+    """Drop-in fake for ChatOllama supporting bind_tools, malformed output, delays, and errors."""
 
     def __init__(
         self,
@@ -33,6 +35,7 @@ class ScriptedFakeChatModel:
         num_ctx: int = 8192,
         temperature: float = 0.0,
         seed: int = 1234,
+        structured_schema: Any | None = None,
     ) -> None:
         self.model = model
         self.num_ctx = num_ctx
@@ -41,14 +44,22 @@ class ScriptedFakeChatModel:
         self._responses = list(responses)
         self._cursor = 0
         self.bound_tools: list[Any] = []
+        self.structured_schema = structured_schema
         self.recorded_inputs: list[Any] = []
 
     def bind_tools(self, tools: Sequence[Any], **kwargs: Any) -> ScriptedFakeChatModel:
-        """Record bound tools and return self (or a shallow-configured copy)."""
+        """Record bound tools and return self."""
         self.bound_tools = list(tools)
         return self
 
-    def _next_message(self, messages: list[BaseMessage] | Any) -> AIMessage:
+    def with_structured_output(
+        self, schema: Any, **kwargs: Any
+    ) -> ScriptedFakeChatModel:
+        """Record structured output schema (used by T1) and return self."""
+        self.structured_schema = schema
+        return self
+
+    def _next_spec(self, messages: list[BaseMessage] | Any) -> FakeScriptedResponse:
         self.recorded_inputs.append(messages)
         if self._cursor >= len(self._responses):
             raise RuntimeError(
@@ -56,7 +67,10 @@ class ScriptedFakeChatModel:
             )
         item = self._responses[self._cursor]
         self._cursor += 1
-        spec = item(messages) if callable(item) else item
+        return item(messages) if callable(item) else item
+
+    @staticmethod
+    def _build_message(model_name: str, spec: FakeScriptedResponse) -> AIMessage:
         if spec.error is not None:
             raise spec.error
 
@@ -64,13 +78,14 @@ class ScriptedFakeChatModel:
         return AIMessage(
             content=spec.content,
             tool_calls=spec.tool_calls,
+            invalid_tool_calls=spec.invalid_tool_calls,
             usage_metadata={
                 "input_tokens": spec.prompt_tokens,
                 "output_tokens": spec.completion_tokens,
                 "total_tokens": total,
             },
             response_metadata={
-                "model": self.model,
+                "model": model_name,
                 "prompt_eval_count": spec.prompt_tokens,
                 "eval_count": spec.completion_tokens,
                 "done_reason": "stop",
@@ -80,13 +95,14 @@ class ScriptedFakeChatModel:
 
     def invoke(self, messages: Any, **kwargs: Any) -> AIMessage:
         """Synchronous invocation returning the next scripted AIMessage."""
-        return self._next_message(messages)
+        spec = self._next_spec(messages)
+        if spec.delay_seconds > 0:
+            time.sleep(spec.delay_seconds)
+        return self._build_message(self.model, spec)
 
     async def ainvoke(self, messages: Any, **kwargs: Any) -> AIMessage:
-        """Asynchronous invocation with optional scripted delay."""
-        idx = self._cursor
-        if idx < len(self._responses):
-            item = self._responses[idx]
-            if isinstance(item, FakeScriptedResponse) and item.delay_seconds > 0:
-                await asyncio.sleep(item.delay_seconds)
-        return self._next_message(messages)
+        """Asynchronous invocation with optional scripted async delay."""
+        spec = self._next_spec(messages)
+        if spec.delay_seconds > 0:
+            await asyncio.sleep(spec.delay_seconds)
+        return self._build_message(self.model, spec)

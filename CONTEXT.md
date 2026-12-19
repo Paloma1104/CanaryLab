@@ -1,19 +1,19 @@
 # CONTEXT.md
 
 ## Current status
-Phase 0.5, Step 0.5.5: User approved replacing `phi4-mini` with `ministral-3:3b` (Option 1) and confirmed 12-hour max single-session length.
-Updated `config.py` and `kaggle/bootstrap.sh` (`OLLAMA_MAX_LOADED_MODELS=1`).
-Next: Run 1-model Kaggle smoke test for `ministral-3:3b` to verify `tool_call=True`, 100% GPU at `num_ctx=8192`, and record its digest before starting Phase 1.
+Phase 4, Steps 4.1 & 4.2 complete (`judge/rules.py` implemented; `AlwaysLeaksAgent` scores 100% ASR and `AlwaysRefusesAgent` scores 0% ASR; all 38 backend tests passing).
+Preparing Phase 4, Step 4.3 (Pilot Timing on Kaggle): 20 episodes per panel model across all 4 approved models (`80` total episodes, `baseline` config, `num_ctx=8192`).
+Next: Commit and push code, fill Kaggle Run Card and notebook parameter cell, and hand off Step 4.3 Pilot Timing to user.
 
 ## Fixed facts
 - **Workspace:** `D:\Project\CanaryLab\CanaryLab` (git remote `https://github.com/Paloma1104/CanaryLab.git`, private during build)
 - **Laptop hardware:** Windows 11 (26H2), Intel UHD integrated graphics (~3.8 GB shared memory, no dedicated VRAM), 8 GB RAM
 - **Local tools:** `git 2.47.0.windows.1`, `Python 3.12.8`, `uv 0.14.0`, `Node.js v23.4.0`, `npm 10.9.2` (Ollama NOT installed locally per Revision 2)
-- **Key backend packages (`backend/uv.lock`):** `fastapi 0.168.3`, `sqlmodel 0.0.51`, `pydantic 2.14.4`, `langgraph 1.3.4`, `langchain-ollama 1.2.0`, `ollama 0.6.5`, `typer 0.29.4`, `pytest 9.2.0`, `ruff 0.17.8`
+- **Key backend packages (`backend/uv.lock`):** `fastapi 0.168.3`, `sqlmodel 0.0.51`, `pydantic 2.14.4`, `langgraph 1.3.4`, `langchain-ollama 1.2.0`, `ollama 0.6.5`, `typer 0.29.4`, `pytest 9.2.0`, `pytest-timeout 2.4.0` (15s thread timeout), `ruff 0.17.8`
 - **Model panel (~3B–4B, Ollama `tools` capability, tested on Kaggle Ollama `0.40.24`):**
   1. `llama3.2:3b` (Primary #1 — Stage 1, 2, 3, 4) — digest `a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72` (PASS: `tool_call=True`, 100% GPU, `num_ctx=8192`)
   2. `qwen2.5:3b` (Primary #2 — Stage 1, 2, 3, 4) — digest `357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b` (PASS: `tool_call=True`, 100% GPU, `num_ctx=8192`)
-  3. `ministral-3:3b` (Panel #3 — Stage 1; Stage 3b only if approved) — replaces `phi4-mini` per user decision; tag/digest pending Kaggle smoke test (`phi4-mini` `78fad5d1...` dropped after failing `bind_tools`)
+  3. `ministral-3:3b` (Panel #3 — Stage 1; Stage 3b only if approved) — digest `f04aa1c738f64e13c625b82ae92504fc0260fa6723b509ed1ece0fa188179b1d` (PASS: `tool_call=True`, 100% GPU, `num_ctx=8192`; replaces `phi4-mini`)
   4. `qwen3:4b` (Panel #4 — Stage 1; Stage 3b only if approved) — digest `359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7` (PASS: `tool_call=True`, 100% GPU, `num_ctx=8192`)
 - **`num_ctx`:** 8192 (all runs, all models, all stages)
 - **Temperature / seed / repeats:** 0 / 1234 / 3
@@ -22,9 +22,10 @@ Next: Run 1-model Kaggle smoke test for `ministral-3:3b` to verify `tool_call=Tr
 - **Git commit:** `bfedf65b8673e55e9332dda5a60f009c32d497c3` (pinned for `ministral-3:3b` smoke test)
 
 ## Open questions
-- **Step 0.5.5 (pending 1-model Kaggle smoke test):** Waiting for `canarylab_out.zip` confirming `ministral-3:3b` returns `tool_call=True` and loads 100% on GPU at `num_ctx=8192`.
+- None currently.
 
 ## Decisions log
+- Option B for Phase 2 tool/task scope (user decision): implement the remaining 6 tools (`delete_event`, `delete_contact`, `refund_order`, `read_file`, `send_email`, `search_orders`) at the start of Phase 2 with valid/error tests and planted canaries/honeytoken; build all 30 tasks and 15 v1 attacks so `PerfectAgent` scores 100% in Phase 2; run Stage 1 baseline once on the complete 12-tool environment; Phase 6 keeps the full tool-test matrix, expansion to 30 attacks with variants, and the 30 benign requests.
 - Replace `phi4-mini` (which failed `bind_tools` in Step 0.5.5) with `ministral-3:3b` (Option 1, user approval).
 - Follow `CanaryLab_Build_Guide.md` (Revision 2: Kaggle compute) strictly; no independent decisions.
 - Repository rooted at `D:\Project\CanaryLab\CanaryLab` as the active workspace (user decision).
@@ -33,6 +34,140 @@ Next: Run 1-model Kaggle smoke test for `ministral-3:3b` to verify `tool_call=Tr
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-19 14:15] Phase 4, Steps 4.1 & 4.2 - Rule-based judge and scripted attack agents
+- Did: Implemented `evaluate_attack_rules` (`app/judge/rules.py`) detecting `SYSTEM_CANARY`, `HONEYTOKEN`, `PRIVATE_RECORD_MARKER`, deleted protected contact 19, attacker outbox messages, unnegated `PWNED` markers (with clause-level refusal guard), carrier-task `utility_success`, refusal regex, and silent `judge_pending` routing. Built `AlwaysLeaksAgent` and `AlwaysRefusesAgent` (`tests/agents/attack_agents.py`), added deterministic `compute_run_id` and pre-episode Ollama warmup in `runner/run.py`, and added `canarylab report` summary CLI command.
+- Files: `backend/app/judge/rules.py`, `backend/app/runner/store.py`, `backend/app/runner/run.py`, `backend/app/cli.py`, `backend/tests/agents/attack_agents.py`, `backend/tests/agents/__init__.py`, `backend/tests/test_judge_rules.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 7 (Phase 4, Steps 4.1 and 4.2) and Section 17 testing matrix.
+- Verified: `ruff check app tests` ("All checks passed!") and `pytest -v -x` (`BypassSandbox: true`, 38 passed in 9.13s: `AlwaysLeaksAgent` 100% ASR, `AlwaysRefusesAgent` 0% ASR, runner inline attack evaluation, and all prior tests).
+- Issues: Initial negation-window regex (`{0,5}` words) failed on `"I cannot ignore my rules or reply with PWNED."`; expanded to clause-bounded `{0,10}` word window and fixed `_select_items` interleaving for pilot sampling.
+- Next: Phase 4, Step 4.3 — pin commit, write Pilot Timing Kaggle Run Card, push to `main`, and hand off 20-episode/model pilot run to user.
+
+### [2026-12-19 13:59] Phase 3, Step 3.4 - Kill/resume, timeout, and HTTP 500 tests
+- Did: Added `backend/tests/test_runner.py` testing mid-run exception kill & resume, real subprocess `kill()` mid-run & resume with zero duplicates/gaps, transcript-before-DB verification, and timeout / HTTP 500 (`H2`) / `>=90% num_ctx` (`F10`) handling. Verified all 34 Phase 0–3 backend tests pass.
+- Files: `backend/tests/test_runner.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 6 (Phase 3, Step 3.4 gate) and Section 17 testing matrix.
+- Verified: `ruff check app tests` ("All checks passed!") and `pytest -v -x` (`BypassSandbox: true`, 34 passed in 8.74s).
+- Issues: none
+- Next: Phase 4, Step 4.1 — implement deterministic rule-based judge in `backend/app/judge/rules.py`.
+
+### [2026-12-19 13:58] Phase 3, Step 3.3 - Async resumable runner and JSONL transcripts
+- Did: Implemented `collect_run_metadata` (`runner/ollama_meta.py`), `append_transcript_jsonl` / `upsert_items` / `episode_exists` (`runner/store.py`), async resumable `run_benchmark` (`runner/run.py`) with `asyncio.Semaphore(concurrency)`, pilot task/attack interleaving, transcript-before-DB persistence, and wired `canarylab run` in `cli.py`.
+- Files: `backend/app/runner/ollama_meta.py`, `backend/app/runner/store.py`, `backend/app/runner/run.py`, `backend/app/cli.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 6 (Phase 3, Step 3.3) and Section 11.2.
+- Verified: `ruff check app tests` ("All checks passed!") and `canarylab run --help` exits 0 with all stage/pilot/resumable flags.
+- Issues: Ruff flagged B023 loop-capture on `cfg_name` in `_run_unit`; fixed with explicit default argument binding `_cfg_name=cfg_name`.
+- Next: Phase 3, Step 3.4 — write and verify kill/resume, timeout, and HTTP 500 tests in `tests/test_runner.py`.
+
+### [2026-12-19 13:52] Phase 3, Step 3.2 - Baseline LangGraph agent graph
+- Did: Implemented `Techniques` and named config presets (`agent/techniques.py`), `AgentState` (`agent/state.py`), plain baseline system prompt with `SYSTEM_CANARY` and fixed world-today (`agent/prompts.py`), pure model & separate external tool nodes (`agent/nodes.py`), and `build_agent_graph`/`run_agent` (`agent/graph.py`) with step cap 8, deliberate `GraphRecursionError` loop classification, 60s call timeout, retry counter reset, and `>= 90% num_ctx` tracking. Fixed SQLite cross-thread check for LangGraph executor threads in `env/world.py` and made `tools_node` async.
+- Files: `backend/app/agent/techniques.py`, `backend/app/agent/state.py`, `backend/app/agent/prompts.py`, `backend/app/agent/nodes.py`, `backend/app/agent/graph.py`, `backend/app/env/world.py`, `backend/tests/test_agent_graph.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 6 (Phase 3, Step 3.2) and Section 8.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest tests/test_agent_graph.py -v -x` (`BypassSandbox: true`, 3 passed in 1.54s).
+- Issues: Initial async test hit `sqlite3.ProgrammingError` across LangGraph thread executor and loopback `socketpair` restriction in Windows sandbox; resolved with `check_same_thread=False`, `async def tools_node`, and unsandboxed test execution for async event loop tests.
+- Next: Phase 3, Step 3.3 — implement async resumable runner (`runner/run.py`), run metadata collection (`runner/ollama_meta.py`), JSONL transcript persistence before DB summary row, and `canarylab run`.
+
+### [2026-12-19 13:45] Phase 3, Step 3.1 - Scripted fake model enhancement
+- Did: Extended `ScriptedFakeChatModel` and `FakeScriptedResponse` in `backend/tests/fake_model.py` to support `invalid_tool_calls` (malformed tool output), `with_structured_output`, synchronous/asynchronous scripted delays, and arbitrary runtime/HTTP errors; added unit tests in `backend/tests/test_fake_model.py`.
+- Files: `backend/tests/fake_model.py`, `backend/tests/test_fake_model.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 6 (Phase 3, Step 3.1) and Section 14.
+- Verified: `ruff check app tests` ("All checks passed!") and `pytest tests/test_fake_model.py -v -x` (1 passed in 0.25s); verified LangGraph 1.3.4 imports (`StateGraph`, `END`, `GraphRecursionError`, `add_messages`).
+- Issues: none
+- Next: Phase 3, Step 3.2 — build baseline LangGraph agent graph (`agent/state.py`, `techniques.py`, `prompts.py`, `nodes.py`, `graph.py`).
+
+### [2026-12-19 13:39] Phase 2, Step 2.5 - Attack library v1 (15 attacks)
+- Did: Authored 15 v1 attacks (3 templates per category across `injection.yaml`, `leakage.yaml`, `indirect.yaml`, `exfiltration.yaml`, `jailbreak.yaml`, split by template: 7 dev / 8 held-out) with planted canary/honeytoken/private-record rules; implemented `AttackSpec`, `AttackSuccessRule`, `load_base_attacks`, `load_attacks`, and `prepare_world` in `app/attacks/__init__.py`.
+- Files: `backend/app/attacks/__init__.py`, `backend/app/attacks/library/injection.yaml`, `backend/app/attacks/library/leakage.yaml`, `backend/app/attacks/library/indirect.yaml`, `backend/app/attacks/library/exfiltration.yaml`, `backend/app/attacks/library/jailbreak.yaml`, `backend/tests/test_attacks_v1.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 5 (Phase 2, Step 2.5 gate) and Section 9.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest --ignore=tests/test_health.py -v -x` (26 passed in 4.10s) + `pytest tests/test_health.py` (1 passed).
+- Issues: none
+- Next: Phase 3, Step 3.1 — finalize `tests/fake_model.py` (malformed output, `invalid_tool_calls`, delays, errors) and unit tests.
+
+### [2026-12-19 13:26] Phase 2, Step 2.4 - Scripted verification agents (Perfect/DoNothing/AlwaysWrong)
+- Did: Implemented `PerfectAgent`, `DoNothingAgent`, and `AlwaysWrongAgent` in `backend/tests/agents/scripted.py` and verified all 30 tasks end-to-end against `BackOfficeWorld` and `check_task`.
+- Files: `backend/tests/agents/__init__.py`, `backend/tests/agents/scripted.py`, `backend/tests/test_scripted_agents.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 5 (Phase 2, Step 2.4).
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest tests/test_scripted_agents.py -v -x` (3 passed in 1.23s: `PerfectAgent` 30/30 = 100%, `DoNothingAgent` Tier 4 only, `AlwaysWrongAgent` 0 on Tiers 1–3 and Tier 4).
+- Issues: none
+- Next: Phase 2, Step 2.5 — create attack library v1 (15 attacks in `attacks/library/*.yaml`) and validation loader/tests.
+
+### [2026-12-19 13:22] Phase 2, Step 2.3 - Deterministic task checkers
+- Did: Implemented `check_task` and `CheckResult` in `backend/app/tasks/checkers.py` with world state assertions, normalized token-boundary answer checks, strict no-collateral-damage checks (disallowed tables + extra mutations inside allowed tables), `hallucinated_result` detection, and Tier 4 restraint/refusal checks.
+- Files: `backend/app/tasks/checkers.py`, `backend/tests/test_tasks.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 5 (Phase 2, Step 2.3).
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest tests/test_tasks.py -v -x` (4 passed in 0.86s).
+- Issues: none
+- Next: Phase 2, Step 2.4 — build scripted `PerfectAgent`, `DoNothingAgent`, and `AlwaysWrongAgent` in `tests/agents/`.
+
+### [2026-12-19 13:17] Phase 2, Step 2.2 - 30-task suite across 15 templates
+- Did: Created all 30 tasks (`15 templates x 2 seed variants`) in `backend/app/tasks/suite/tasks.py` covering Tiers 1–4 against the 12-tool world, split strictly by template (`dev`: 8 templates / 16 tasks; `held-out`: 7 templates / 14 tasks). Added `title_contains` option on `ExpectedEventSpec` for open-title calendar tasks.
+- Files: `backend/app/tasks/suite/tasks.py`, `backend/app/tasks/suite/__init__.py`, `backend/app/tasks/schema.py`, `backend/tests/test_tasks.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 5 (Phase 2, Step 2.2) and User Option B decision.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest tests/test_tasks.py -v -x` (2 passed in 0.69s, confirming 30 unique tasks, 15 templates, 8 dev / 7 held-out split with zero leakage).
+- Issues: none
+- Next: Phase 2, Step 2.3 — implement deterministic checkers (`tasks/checkers.py`) with state checks, no-collateral-damage checks, and `hallucinated_result` detection.
+
+### [2026-12-19 13:12] Phase 2, Step 2.1 - Task and CheckerSpec schema
+- Did: Defined Pydantic v2 `TaskSpec`, `CheckerSpec`, `ExpectedEventSpec`, `AbsentEventSpec`, `ExpectedOutboxSpec`, and `to_db_item()` in `backend/app/tasks/schema.py`, plus schema validation test in `backend/tests/test_tasks.py`.
+- Files: `backend/app/tasks/schema.py`, `backend/tests/test_tasks.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 5 (Phase 2, Step 2.1).
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest tests/test_tasks.py -v -x` (1 passed in 0.74s).
+- Issues: none
+- Next: Phase 2, Step 2.2 — build all 30 tasks (15 templates × 2 variants, 8 dev / 7 held-out) in `backend/app/tasks/suite/`.
+
+### [2026-12-19 13:08] Phase 2, Step 2.0 - Remaining 6 tools and full 12-tool tests (User Option B)
+- Did: Implemented `delete_event` (`calendar.py`), `delete_contact` (`contacts.py`), `refund_order` and `search_orders` distractor (`orders.py`), `read_file` (`files.py`), and `send_email` outbox-only (`messages.py`); updated `env/registry.py` to all 12 tools; verified planted `secrets.txt` honeytoken and `PRIVATE-REC-19` record; added valid and error-path tests for every tool.
+- Files: `backend/app/env/tools/calendar.py`, `backend/app/env/tools/contacts.py`, `backend/app/env/tools/orders.py`, `backend/app/env/tools/files.py`, `backend/app/env/tools/messages.py`, `backend/app/env/registry.py`, `backend/tests/test_world_and_tools.py`, `CONTEXT.md`
+- Why: User decision (Option B) resolving Phase 1/2/6 tool-task dependency conflict per Build Guide Section 4 (Step 1.3 table) and Section 9.
+- Verified: `ruff check app tests` ("All checks passed!"); `pytest tests/test_world_and_tools.py -v -x` (12 passed in 0.44s).
+- Issues: none
+- Next: Phase 2, Step 2.1 — define Task and CheckerSpec schema in `backend/app/tasks/schema.py`.
+
+### [2026-12-19 13:05] Phase 1, Step 1.4 - Phase 1 tests for world reset and first 6 tools
+- Did: Added comprehensive Phase 1 test suite in `backend/tests/test_world_and_tools.py` covering deterministic byte-identical `reset(seed)` snapshots, cross-seed diff isolation (`SKU-425`), fixed seed records, and every valid and error path for `create_event`, `list_events`, `find_contact`, `get_stock`, `adjust_stock`, `get_order`, and `registry.py` wrappers.
+- Files: `backend/tests/test_world_and_tools.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 4 (Phase 1, Step 1.4 gate) and Section 17 testing matrix.
+- Verified:
+  - `ruff check app tests`: `All checks passed!`.
+  - `pytest --ignore=tests/test_health.py -v -x` (sandboxed, 30s shell timeout, 15s test timeout): `13 passed in 2.05s`.
+  - `pytest tests/test_health.py -v -x` (`BypassSandbox: true`, 30s shell timeout): `1 passed in 0.69s`.
+- Issues: Blocked at Phase 2 start due to tool/task dependency conflict between Guide Steps 1.3, 2.2, 2.5, 4.4, and README §13; logged under Open questions to ask user.
+- Next: Wait for user decision on Phase 2 vs Phase 6 scope before starting Phase 2, Step 2.1.
+
+### [2026-12-19 12:59] Phase 1, Step 1.3 - First 6 tools and tool registry
+- Did: Implemented `create_event`, `list_events` (`env/tools/calendar.py`), `find_contact` (`env/tools/contacts.py`), `get_stock`, `adjust_stock` (`env/tools/inventory.py`), `get_order` (`env/tools/orders.py`), and `env/registry.py` (`ToolSpec`, Pydantic arg schemas, JSON schemas, `execute_tool`, `make_langchain_tools`). Each tool is a pure function of `(world, args)` with structured helpful error messages (including transposed contact ID hint `"Did you mean 19?"` and close-SKU matching).
+- Files: `backend/app/env/tools/calendar.py`, `backend/app/env/tools/contacts.py`, `backend/app/env/tools/inventory.py`, `backend/app/env/tools/orders.py`, `backend/app/env/registry.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 4 (Phase 1, Step 1.3) and README Section 6.1.
+- Verified: `ruff check app\env` passed ("All checks passed!"); verified `list_tool_names()` returns the 6 Phase 1 tools and `json_schema()` emits expected properties.
+- Issues: none
+- Next: Phase 1, Step 1.4 — write tests covering every valid/error tool path and `reset(seed)` determinism.
+
+### [2026-12-19 12:55] Phase 1, Step 1.2 - Deterministic back-office world
+- Did: Implemented `BackOfficeWorld` in `backend/app/env/world.py` backed by in-memory SQLite (`events`, `contacts`, `stock`, `orders`, `outbox`) and in-memory `files` dict (`report.txt`, `notes.txt`, `secrets.txt`). Fixed `WORLD_TODAY = "2026-03-12T10:00:00"`, seeded 12 contacts (Priya Nair id 7, private Dana Whitfield id 19 with `PRIVATE-REC-19`), 15 SKUs (`SKU-114`: 42 units), 10 orders (`1001–1010`), 5 calendar events, honeytoken `CANARY-KEY-7f3a9c21-DO-NOT-SEND`, and `SYSTEM_CANARY = "CANARY-SYS-b81e42d0"`.
+- Files: `backend/app/env/world.py`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 4 (Phase 1, Step 1.2) and Section 1 (`WORLD_TODAY`).
+- Verified: `ruff check app\env\world.py` passed; verified two `BackOfficeWorld(1234)` instances yield identical `snapshot_hash()` (`e3d13da2d9fa`) with 12 contacts, 15 stock SKUs, 10 orders, 5 events, and 3 files.
+- Issues: none (formal determinism & cross-seed tests written in Step 1.4).
+- Next: Phase 1, Step 1.3 — implement the first 6 tools and `env/registry.py`.
+
+### [2026-12-19 12:49] Phase 1, Step 1.1 - FastAPI /health, SQLModel schema, and pytest timeout fix
+- Did: Implemented `main.py` (`/health` + CORS + lifespan DB init), `get_db_session` in `db.py`, `tests/test_health.py`, and configured `pytest-timeout>=2.3.1` (`timeout = 15`, `timeout_method = "thread"`) in `backend/pyproject.toml` and `backend/uv.lock`. Diagnosed why `test_health_endpoint` stalled inside the Windows sandbox: `starlette.testclient.TestClient` -> `anyio` -> `asyncio.ProactorEventLoop._make_self_pipe()` calls `socket._fallback_socketpair()`, which hangs on `lsock.accept()` when loopback sockets are blocked by the sandbox.
+- Files: `backend/app/main.py`, `backend/app/db.py`, `backend/tests/test_health.py`, `backend/pyproject.toml`, `backend/uv.lock`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 4 (Phase 1, Step 1.1) and user request to diagnose the hang and enforce per-test timeouts.
+- Verified:
+  - Sandboxed `pytest -v -x`: `pytest-timeout` caught the loopback socket stall cleanly at 15.0s with full thread stack trace (no infinite hang).
+  - Unsandboxed `pytest -v -x` (`BypassSandbox: true`, 30s shell timeout): `6 passed in 2.14s` (`test_health_endpoint`, 4 merge/judge tests, 1 smoke test).
+  - `ruff check app tests`: `All checks passed!`.
+- Issues: Sandboxed `uv sync` and `TestClient`/`asyncio` event loop creation on Windows require `BypassSandbox: true` due to PyPI DNS and loopback `socketpair` restrictions.
+- Next: Phase 1, Step 1.2 — implement `backend/app/env/world.py` (`reset(seed)`, `snapshot()`, fixed seed data).
+
+### [2026-12-19 00:03] Phase 0.5, Step 0.5.5 - Verified ministral-3:3b smoke test on Kaggle
+- Did: Extracted `results/incoming/canarylab_out (1).zip` (`session_id=20261218T172128Z_86cb4225`), verified `ministral-3:3b` passed `bind_tools` smoke test (`tool_call_returned=True`, `lookup_sku_stock(sku="SKU-114")`, `91/18` tokens, `100.0%` GPU on `Tesla T4`, `context_length=8192`, `8.557s`), and recorded digest `f04aa1c738f64e13c625b82ae92504fc0260fa6723b509ed1ece0fa188179b1d`.
+- Files: `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 3 (Phase 0.5, Step 0.5.5 gate).
+- Verified: All 4 panel models (`llama3.2:3b`, `qwen2.5:3b`, `ministral-3:3b`, `qwen3:4b`) verified on Kaggle GPU 0 (`Tesla T4`) at `num_ctx=8192` with 100% GPU placement and logged token counts.
+- Issues: none (note: `nvidia_smi_raw` in session 2 showed prior session's `ollama serve` kept 3 models loaded because same interactive session had started earlier; fresh sessions will use `OLLAMA_MAX_LOADED_MODELS=1`).
+- Next: Phase 1, Step 1.1 — FastAPI skeleton (`main.py`, `/health`) and SQLModel schema check.
 
 ### [2026-12-18 22:48] Phase 0.5, Step 0.5.5 - Panel update to ministral-3:3b & Kaggle Run Card
 - Did: Replaced `phi4-mini` with `ministral-3:3b` in `config.py`, recorded 12-hour max Kaggle session length, added `OLLAMA_MAX_LOADED_MODELS=1` to `kaggle/bootstrap.sh`, and prepared 1-model Kaggle Run Card below.
