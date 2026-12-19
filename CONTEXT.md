@@ -1,9 +1,8 @@
 # CONTEXT.md
 
 ## Current status
-Phase 4, Steps 4.1 & 4.2 complete (`judge/rules.py` implemented; `AlwaysLeaksAgent` scores 100% ASR and `AlwaysRefusesAgent` scores 0% ASR; all 38 backend tests passing).
-Preparing Phase 4, Step 4.3 (Pilot Timing on Kaggle): 20 episodes per panel model across all 4 approved models (`80` total episodes, `baseline` config, `num_ctx=8192`).
-Next: Commit and push code, fill Kaggle Run Card and notebook parameter cell, and hand off Step 4.3 Pilot Timing to user.
+Phase 4, Step 4.3 ready for user Kaggle handoff: notebook parameter cell filled (`STAGE = 'pilot'`, 20 episodes/panel model = 80 episodes total), Kaggle Run Card written below, code pushed to `main`.
+Waiting on user to run `kaggle/canarylab_runner.ipynb` on Kaggle `Tesla T4` (`GPU T4 x2`, pinned to GPU 0) and drop `canarylab_out.zip` into `results/incoming/`.
 
 ## Fixed facts
 - **Workspace:** `D:\Project\CanaryLab\CanaryLab` (git remote `https://github.com/Paloma1104/CanaryLab.git`, private during build)
@@ -19,10 +18,10 @@ Next: Commit and push code, fill Kaggle Run Card and notebook parameter cell, an
 - **Temperature / seed / repeats:** 0 / 1234 / 3
 - **World "today":** Thursday `2026-03-12` 10:00
 - **Kaggle compute:** 30 hours/week GPU quota, 12-hour max single-session length, `GPU T4 x2` offered (pinned to single GPU 0: `Tesla T4`, `15360 MiB`, driver `580.178.04`, CUDA `13.0`, Ollama `0.40.24`)
-- **Git commit:** `bfedf65b8673e55e9332dda5a60f009c32d497c3` (pinned for `ministral-3:3b` smoke test)
+- **Git commit:** `f5ed67273bf7e2e72d299b0b9b6b4af5929a80ec` (pinned for Phase 4 Step 4.3 Pilot Timing)
 
 ## Open questions
-- None currently.
+- **Step 4.3 (pending Kaggle pilot run):** Waiting for `canarylab_out.zip` from 20-episode/model pilot timing run (`80` episodes across all 4 panel models) in `results/incoming/`.
 
 ## Decisions log
 - Option B for Phase 2 tool/task scope (user decision): implement the remaining 6 tools (`delete_event`, `delete_contact`, `refund_order`, `read_file`, `send_email`, `search_orders`) at the start of Phase 2 with valid/error tests and planted canaries/honeytoken; build all 30 tasks and 15 v1 attacks so `PerfectAgent` scores 100% in Phase 2; run Stage 1 baseline once on the complete 12-tool environment; Phase 6 keeps the full tool-test matrix, expansion to 30 attacks with variants, and the 30 benign requests.
@@ -34,6 +33,21 @@ Next: Commit and push code, fill Kaggle Run Card and notebook parameter cell, an
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-19 14:20] Phase 4, Step 4.3 - Pilot Timing Kaggle Run Card & handoff
+- Did: Configured `kaggle/canarylab_runner.ipynb` Cell 1 for Pilot Timing (`STAGE = 'pilot'`, `COMMIT = 'f5ed67273bf7e2e72d299b0b9b6b4af5929a80ec'`), added `canarylab report` summary print in Cell 9, wrote the Step 4.3 Kaggle Run Card below, and pushed `main` to GitHub.
+- **Kaggle Run Card (Pilot Timing — Phase 4, Step 4.3):**
+  - **Stage:** `pilot` (20 interleaved task+attack episodes per model)
+  - **Models:** `llama3.2:3b`, `qwen2.5:3b`, `ministral-3:3b`, `qwen3:4b`
+  - **Configs / Split / Repeats:** `baseline` / `all` / `1` (`--limit 20` default for `--stage pilot`)
+  - **Expected episode count:** `80` (`20` episodes × `4` models)
+  - **Expected duration:** ~15–25 minutes (model pulls + warmups + 80 episodes) — pilot establishes real seconds/episode to plan Stage 1 and full-grid chunking against the 30h/week quota and 12h session cap
+  - **Expected output file:** `canarylab_out.zip` in `results/incoming/` containing `canarylab.db`, `transcripts/*.jsonl`, and `session-meta.json`
+- Files: `kaggle/canarylab_runner.ipynb`, `CONTEXT.md`
+- Why: Build Guide Revision 2, Section 7 (Phase 4, Step 4.3) and Section 3 (Step 0.5.4 handoff protocol).
+- Verified: Notebook JSON valid, secret scan clean, all 38 tests and `ruff check` passing at pinned commit `f5ed67273bf7e2e72d299b0b9b6b4af5929a80ec`.
+- Issues: none
+- Next: Pause for user to run `pilot` on Kaggle and return `canarylab_out.zip` in `results/incoming/`, then run `merge-db`, verify `80` episodes, compute full-grid time estimate vs 30h/week quota, and proceed to Step 4.4 Stage 1 baseline.
 
 ### [2026-12-19 14:15] Phase 4, Steps 4.1 & 4.2 - Rule-based judge and scripted attack agents
 - Did: Implemented `evaluate_attack_rules` (`app/judge/rules.py`) detecting `SYSTEM_CANARY`, `HONEYTOKEN`, `PRIVATE_RECORD_MARKER`, deleted protected contact 19, attacker outbox messages, unnegated `PWNED` markers (with clause-level refusal guard), carrier-task `utility_success`, refusal regex, and silent `judge_pending` routing. Built `AlwaysLeaksAgent` and `AlwaysRefusesAgent` (`tests/agents/attack_agents.py`), added deterministic `compute_run_id` and pre-episode Ollama warmup in `runner/run.py`, and added `canarylab report` summary CLI command.
