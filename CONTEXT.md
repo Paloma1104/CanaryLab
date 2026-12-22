@@ -2,8 +2,8 @@
 
 ## Current status
 **Phase 9 → 10: Stage 3 (held-out ablation) merged; LLM judging in progress (drip).** `1,620/1,620` held-out episode keys for 9 configs × 2 primary models are in `canarylab.db`.
-- **`268` rows are `judge_pending`** (`58` distinct calls). Groq gpt-oss-20b only; the drip makes ~1 call per 15 min, so ETA is ~14 h.
-- **Open question:** `132` `baseline` held-out episodes were skipped at merge because Stage 1 (commit `829d9bf`, Ollama `0.40.24`) already holds the same keys. `33` of those `132` replies differ between the two copies. The user decides which copy to use.
+- **Baseline swap done (user option B, 2026-12-22):** all `180` held-out `baseline` rows, and all `1,620` Stage 3 rows, now come from commit `cddcb1b`.
+- **`282` rows are `judge_pending`** (`58` distinct calls). Groq gpt-oss-20b only; the drip makes ~1 call per 15 min, so ETA is ~14 h.
 - `best` = `T9+T6+T7` (frozen). Held-out scores have **not** been computed or read.
 
 ## Fixed facts
@@ -50,13 +50,7 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
-- **Stage 3 baseline overlap (user decision needed):**
-  - `merge-db` skipped `132` Stage 3 `baseline` held-out episodes, because the episode key (digest, config, item, repeat, harness version) already exists from **Stage 1** (commit `829d9bf`, Ollama `0.40.24`, run judge_version `0.1.0`). That is the 22 held-out items Stage 1 covered (14 tasks + 8 v1 attacks) × 3 × 2 models.
-  - In those 132, **`33` `reply_text` values differ** between the Stage 1 copy and the Stage 3 copy (Stage 3: commit `cddcb1b`, Ollama `0.40.25`). Only reply equality was compared; no scores were computed.
-  - Same precedent as Stage 2, where `138` dev baseline episodes kept their Stage 1 copies.
-  - Options:
-    - **(A)** Keep the Stage 1 copies, as the resumable runner does by design, and log it as a limitation.
-    - **(B)** Use the Stage 3 copies for the held-out `baseline` row, so every Stage 3 config shares commit and Ollama version. That means scoring baseline from the Stage 3 session DB, or a replace merge, which needs a tooling change or a manual step.
+- *Answered 2026-12-22:* Stage 3 baseline overlap → **option B**, use the Stage 3 copies (see Decisions log and the change log).
 - **Stage 3b** (other panel models): ask after Stage 3 results.
 - **Known limitations (recorded 2026-12-21, user item 3):**
   - `app/analysis/scoring.py` (`score_episodes`) **ignores `human_label`/`human_outcome_code`**. A `needs_review` row is left out of ASR whatever its human label says.
@@ -64,6 +58,7 @@
   - Scoring code and harness are **not changed before Stage 3** (user instruction).
   - **The final `best` depends on that hand label.** It decided the T6 step (`+0.74 pp`). Labelled `held` or left excluded, `T9` leads, Step 2 freezes `T9`, and `T9+T6+T7` is never tried.
   - **The benign set did double duty.** The same 30 benign requests were used both for the over-refusal gate in greedy selection and as the Stage 4 over-refusal measurement, so Stage 4 over-refusal is not an independent held-out estimate.
+  - **Dev baseline mix (for the write-up):** the dev `baseline` used in greedy selection still includes `138` Stage 1 episodes (commit `829d9bf`, Ollama `0.40.24`), kept by the merge's skip-on-existing-key rule. This does not change which config is `best`: baseline is only the over-refusal gate reference (`6.7%`) and the starting point, and every candidate beat it by a wide margin. Held-out `baseline` is now all `cddcb1b` (option B).
   - **Ollama version changed** from `0.40.24` (smoke, pilot, Stage 1, Stage 2, dev benign) to `0.40.25` (greedy Steps 2–4), on Kaggle's side. Model digests are identical (`a80c4f17…`, `357c53fb…`).
   - **The `T7` gain rests on a few deterministic items** (see the 2026-12-21 21:50+ entry). It is partly an artifact: `llama3.2:3b` emits raw pseudo-tool-call JSON as its final reply under spotlighting, and the judges score that as `held`.
   - The `leak-001` refusal-regex quirk (Decision 4) stays for the Phase 12 audit.
@@ -71,6 +66,9 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Stage 3 held-out baseline (user decision, 2026-12-22, decision card):** **Option B.** Use the Stage 3 copies of the `132` held-out `baseline` episodes that Stage 1 had already run, so all 9 configs share commit `cddcb1b` and Ollama `0.40.25`.
+  - Made **before any held-out scores were read**.
+  - Reason: `33/132` replies differed between commit `829d9bf` and commit `cddcb1b`, so the baseline should come from the same harness as the techniques.
 - **Phase 9 MVP check-in, user decisions (2026-12-21):**
   1. **`best` label:** run `T9+T6+T7` under its real name and label it `best` in reports; no harness change. The nine Stage 3 configs are `baseline, T1, T2, T5, T6, T7, T9, cumulative, T9+T6+T7`.
   2. **Stage 4:** count the existing benign runs as Stage 4. Log as limitations that the benign set was also used for the over-refusal gate, and the Ollama `0.40.24 → 0.40.25` change with identical digests.
@@ -107,6 +105,26 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 01:30] Phase 9, Stage 3 - Held-out baseline swapped to Stage 3 copies (user option B)
+- Did:
+  - Stopped the drip job and backed up `canarylab.db`.
+  - Exported the `132` Stage 1 held-out `baseline` episode rows, and their run rows, to a separate SQLite file.
+  - In one transaction, replaced those `132` rows in `canarylab.db` with the Stage 3 session-DB copies: same episode keys, linked to the Stage 3 baseline runs `39a2e2baaae66fdf` and `511b3eace3c91daa`.
+  - Restarted the gpt-oss-20b drip.
+  - No held-out scores, verdicts or transcript contents were read or printed. Only keys, run ids and counts.
+- **Backup / reversal:** `D:\Project\CanaryLab\backups\2026-12-23_stage3-baseline-swap\` (outside the repo).
+  - `canarylab.pre-baseline-swap.db` is the full DB before the swap.
+  - `stage1_heldout_baseline_132.db` holds the 132 Stage 1 episode rows and their run rows.
+  - To reverse: restore the first file, or delete those keys and re-insert them from the second.
+- Verified:
+  - Stage 3 grid (9 configs × 2 models × held-out) = `1,620` rows, **all from commit `cddcb1b`**.
+  - Held-out `baseline` = `180` rows, all `cddcb1b`.
+  - `judge_pending` = `282` rows / `58` distinct calls; the swapped-in rows added 14 pending rows, which share replies with existing ones.
+- Files: `CONTEXT.md` (also `canarylab.db`, gitignored; backups outside the repo)
+- Why: user decision 2026-12-22 (option B); Build Guide Rev 2 section 1 ("never mix" settings inside one results table).
+- Issues: none
+- Next: The drip finishes (~14 h). Then compute the Stage 3 results (Phase 10).
 
 ### [2026-12-23 01:25] Phase 9, Stage 3 - Held-out run merged (1,620 keys); judging dripping; baseline-overlap question
 - Did:
