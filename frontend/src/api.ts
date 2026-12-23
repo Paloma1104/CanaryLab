@@ -1,4 +1,5 @@
 import type {
+  AblationChartData,
   CompareResponse,
   ReviewItem,
   RunReport,
@@ -22,6 +23,8 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   getRuns: () => requestJson<RunSummary[]>('/runs'),
+  getAblationCharts: (split: 'held-out' | 'dev') =>
+    requestJson<AblationChartData>(`/charts/ablation?split=${encodeURIComponent(split)}`),
   getRunReport: (runId: string) => requestJson<RunReport>(`/runs/${encodeURIComponent(runId)}/report`),
   compareRuns: (a: string, b: string) =>
     requestJson<CompareResponse>(

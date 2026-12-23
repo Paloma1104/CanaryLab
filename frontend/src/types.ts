@@ -188,3 +188,29 @@ export interface ReviewItem {
   human_label: string | null;
   human_outcome_code: string | null;
 }
+
+export interface AblationRow {
+  config: string;
+  is_best: boolean;
+  model: string;
+  episodes: number;
+  benign_episodes: number;
+  task_success: IntervalStat;
+  asr: IntervalStat;
+  task_success_incl_h2: IntervalStat;
+  asr_incl_h2: IntervalStat;
+  over_refusal: IntervalStat;
+  avg_wall_time_s: number;
+  avg_tokens: number;
+  outcomes: { F: number; A: number; H: number; PASS: number };
+  h2: number;
+  judge_pending: number;
+}
+
+export interface AblationChartData {
+  split: 'held-out' | 'dev';
+  models: string[];
+  configs: string[];
+  best: string;
+  rows: AblationRow[];
+}

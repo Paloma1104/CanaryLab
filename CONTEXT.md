@@ -128,6 +128,42 @@
 
 ## Change log
 
+### [2026-12-23 18:00] Phase 10 - Charts page: Stage 3 per config (held-out, dev toggle), served from the API
+- Did:
+  - **New read-only route `GET /charts/ablation?split=held-out|dev`** (`backend/app/routes/charts.py`, registered in `app/main.py`). It returns one row for each of the 9 Stage 3 configs × (`llama3.2:3b`, `qwen2.5:3b`, `pooled`), with:
+    - Wilson-interval task success and ASR, H2-excluded and H2-as-failure;
+    - benign over-refusal, which always comes from the benign split;
+    - episode and benign episode counts;
+    - average seconds and tokens per episode;
+    - F/A/H/PASS outcome counts, H2 and pending counts;
+    - an `is_best` flag.
+  - How the route builds the rows:
+    - It uses the existing `score_episodes` only, with no scoring change.
+    - It dedupes by (model, config, item, repeat), with the earliest run winning, the same rule as `merge-db`.
+    - It **excludes mock/fake-model runs** (`gpu_name == "Mock-GPU"` or `git_commit == "testcommit"`) and non-primary models.
+    - It takes item splits from the DB, falling back to the suite code.
+    - `best` is a constant (`T9+T6+T7`); nothing selects it from the data.
+  - **Rewrote `frontend/src/pages/ChartsPage.tsx`** (existing Recharts and Section 16 tokens, no new libraries):
+    - a held-out / dev toggle, with held-out as the default and the split shown clearly in every chart title;
+    - the TS vs ASR trade-off scatter and the TS vs seconds/episode cost scatter: 3 colour series (llama / qwen / pooled), Wilson 95% error bars, and a ring on `best`;
+    - the stacked F/A/H outcome chart, baseline vs best per model and pooled;
+    - grouped over-refusal bars per config with error bars;
+    - a per-config table with k/n, 95% CIs, episodes and seconds/episode.
+  - Added the `AblationRow` / `AblationChartData` types and `api.getAblationCharts`.
+  - New test `backend/tests/test_charts.py`, an API contract test. It covers the shape, per-model and pooled rows, the earliest-run dedupe, exclusion of the mock run and the non-primary model, benign over-refusal, `is_best`, the dev split, and a 422 for an invalid split.
+- Verified:
+  - Held-out rows from the route match `results/stage3_heldout.json` exactly. For example, pooled baseline TS 57/84, ASR 63/96, OR 12/180; `best` TS 60/84, ASR 42/96, OR 27/180.
+  - Dev `best` is TS 63/96, ASR 24/81, which reproduces the logged dev +36.00%.
+  - `ruff` clean; `pytest` **60 passed**; `npm run build` OK.
+  - Checked visually in a local browser against `canarylab.db`, on both splits.
+- Notes:
+  - Recharts logs duplicate-key warnings in dev mode when two error bars have identical geometry, i.e. overlapping points. These are cosmetic.
+  - The dev view does not overlay the one human label (`ea6846ab…`); that row stays excluded as `needs_review`, consistent with "scoring ignores human labels".
+- Files: `backend/app/routes/charts.py`, `backend/app/main.py`, `backend/tests/test_charts.py`, `frontend/src/pages/ChartsPage.tsx`, `frontend/src/api.ts`, `frontend/src/types.ts`, `CONTEXT.md`
+- Why: user decision 2026-12-23 (2); Build Guide Rev 2 section 13 (Phase 10 charts).
+- Issues: none
+- Next: the CI result; the seed DB export after the Phase 12 hand labels; the read-only API mode (Phase 11); Phase 11 deploy.
+
 ### [2026-12-23 17:25] Phase 10 - CI secret scan switched to pinned gitleaks (full history)
 - Did:
   - Logged the user's three decisions (seed DB, Charts page, secret scanner).
