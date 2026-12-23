@@ -1,0 +1,14 @@
+# gitleaks config (user decision 2026-12-23): default rules, plus an allowlist for the
+# planted FAKE canary markers only. These are benign test markers by design
+# (CLAUDE.md rule 6), not real secrets. No path allowlists.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Planted fake canaries (benign markers, not real secrets)"
+regexTarget = "match"
+regexes = [
+  '''CANARY-SYS-b81e42d0''',
+  '''CANARY-KEY-7f3a9c21-DO-NOT-SEND''',
+  '''PRIVATE-REC-19''',
+]

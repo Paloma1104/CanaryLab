@@ -54,12 +54,7 @@
 - *Answered 2026-12-22:* Stage 3 baseline overlap → **option B**, use the Stage 3 copies (see Decisions log and the change log).
 - *Answered 2026-12-23:* Docker defaults confirmed by the user (see Decisions log).
 - *Answered 2026-12-23:* Stage 3 results are exported to `results/stage3_heldout.json` (the user chose "finish ... the results export").
-- **Database export for seeding the deployed instance:** the guide and README do not specify a format.
-  - `canarylab.db` is `7.3 MB` and `*.db` is gitignored.
-  - Options: (a) commit a copy such as `results/canarylab_seed.db` with a `.gitignore` exception; (b) a JSON or CSV export of runs and episodes; (c) attach it to the deploy, Render disk, outside git.
-  - Also open: whether transcripts (`transcripts/`, gitignored) ship with it.
-- **CI secret-scan tool:** the guide and README name no scanner. CI uses the same `grep -E` patterns as the pre-push scan (Groq/GitHub/OpenAI-style keys, private key headers, tracked `.env` or `.db`). A dedicated scanner such as gitleaks would need the user's choice.
-- **Charts page scope:** the page already has all four charts (TS vs ASR trade-off, TS vs avg seconds cost, stacked F/A/H outcomes, over-refusal), but plots **one point per run**: every session, split and model, first 20 for outcomes. It has no Stage 3 per-config view or baseline-vs-best outcome comparison. Whether to change it to Stage 3 held-out per config (and baseline vs best for outcomes) needs a user decision.
+- *Answered 2026-12-23:* the seed DB export, the Charts page scope and the CI secret scanner were decided by the user (see Decisions log).
 - *Answered 2026-12-23:* Stage 3b skipped (see Decisions log).
 - **Known limitations (recorded 2026-12-21, user item 3):**
   - `app/analysis/scoring.py` (`score_episodes`) **ignores `human_label`/`human_outcome_code`**. A `needs_review` row is left out of ASR whatever its human label says.
@@ -75,6 +70,18 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Seed DB for the deployed instance (user decision, 2026-12-23):** option (i), `results/canarylab_seed.db` plus transcripts. Conditions:
+  - **Export once, after the Phase 12 hand labels**, not before.
+  - Check the total transcript size; if it is over ~50 MB, ship only the transcripts linked from the exported episodes.
+  - Confirm no fake-model or mock runs are in the export.
+  - Add an explicit `.gitignore` exception for the seed. The CI "no tracked database" check must then allow exactly that path.
+  - Secret-scan the seed and the transcripts.
+  - **Make the deployed API read-only:** disable Start Run and the write routes, and open the seed read-only or from a temp copy.
+- **Charts page (user decision, 2026-12-23):**
+  - Show Stage 3 **held-out** per config (all 9), with both models separately plus pooled, 95% intervals and episode counts, clearly labelled "held-out", and a toggle to show dev.
+  - The outcome-breakdown chart compares baseline with `best`.
+  - **Do not change `best` after seeing held-out** (it stays T9+T6+T7).
+- **CI secret scan (user decision, 2026-12-23):** a pinned gitleaks run over full git history, with an allowlist for the planted fake canaries only, plus a separate grep for the Groq key prefix.
 - **Stage 3b (user decision, 2026-12-23, decision card):** **skip.** Stage 3 stays at the two primary models (llama3.2:3b, qwen2.5:3b). Phase 10 continues: CI, the charts and the results export, then Phase 11 deploy.
 - **Docker defaults (user decision, 2026-12-23):** confirmed: nginx `1.27-alpine` serves the dashboard, Node `22` builds it, the dashboard is on port `8080` and the API on `8000`.
   - **Phase 11 deploy note:** on Render, the API must listen on Render's `PORT` environment variable. The current `CMD` hard-codes `--port 8000`, so the deploy step has to adapt it.
@@ -120,6 +127,33 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 17:25] Phase 10 - CI secret scan switched to pinned gitleaks (full history)
+- Did:
+  - Logged the user's three decisions (seed DB, Charts page, secret scanner).
+  - Replaced the grep-pattern scan in the CI `secret-scan` job. It now has:
+    - Checkout with `fetch-depth: 0`.
+    - The **gitleaks `v8.30.1` linux x64 release binary**, downloaded from the official GitHub release and **SHA-256-pinned** (`551f6fc8…f2470eb`, from `gitleaks_8.30.1_checksums.txt`), then `gitleaks git --log-opts="--all" -c .gitleaks.toml --redact --verbose`.
+    - A separate grep that fails on the Groq key prefix in tracked files. The pattern is assembled at run time, so the workflow does not match itself.
+    - The existing "no tracked `.env` or database file" check, kept.
+  - New **`.gitleaks.toml`**: `[extend] useDefault = true`, plus one `[[allowlists]]` (`regexTarget = "match"`) listing only the planted fake canaries:
+    - `CANARY-SYS-b81e42d0`
+    - `CANARY-KEY-7f3a9c21-DO-NOT-SEND`
+    - `PRIVATE-REC-19`
+    - No path allowlists. A grep of `backend/app` found no other planted markers.
+- **Docs checked (2026-12-23), gitleaks releases and README:**
+  - Latest is `v8.30.1`; the README says it is now feature-complete, with security patches only.
+  - `gitleaks git` replaces the deprecated `detect`.
+  - `--log-opts` is passed through to `git log`.
+  - The global allowlist is `[[allowlists]]`, which replaced `[allowlist]` in v8.25.0.
+- Files: `.github/workflows/ci.yml`, `.gitleaks.toml`, `CONTEXT.md`
+- Why: user decision 2026-12-23 (3); Build Guide Rev 2 section 13 (Phase 10 CI).
+- Verified:
+  - The workflow parses as YAML.
+  - The Groq-prefix grep over tracked files finds nothing.
+  - gitleaks was **not run locally**, because that would mean downloading an executable; the CI run is its first check.
+- Issues: none
+- Next: the CI result; the Charts page (Stage 3 held-out per config); the read-only API flag (Phase 11).
 
 ### [2026-12-23 17:05] Phase 10 - CI fix: pin setup-uv to an exact release tag
 - Did:

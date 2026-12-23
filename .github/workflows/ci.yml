@@ -1,5 +1,5 @@
 # CanaryLab CI (Build Guide Rev 2, Phase 10).
-# Jobs: secret scan, backend lint + tests (fake model only, no Ollama),
+# Jobs: secret scan (gitleaks + Groq prefix grep), backend lint + tests (fake model only, no Ollama),
 # frontend build, Docker build + smoke test. Pushes no images and uses no secrets.
 name: CanaryLab CI
 
@@ -18,19 +18,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # Same patterns as the pre-push scan logged in CONTEXT.md (this file is excluded: it holds the
-      # patterns themselves). Fails if any tracked file matches,
-      # or if a .env / database file is tracked.
-      - name: Scan tracked files for secrets
+        with:
+          fetch-depth: 0  # full history for gitleaks
+      # Pinned gitleaks release binary, checksum-verified (no action, no token, no secrets).
+      # Allowlist: .gitleaks.toml (planted fake canaries only).
+      - name: gitleaks (full git history)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$f" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --log-opts="--all" -c .gitleaks.toml --redact --verbose
+      # Groq key prefix (user decision 2026-12-23). The pattern is assembled at run time
+      # so this file does not match itself.
+      - name: Groq key prefix grep
+        run: |
+          p="gsk""_"
+          if git ls-files -z | xargs -0 grep -nIF "$p"; then
+            echo "Groq key prefix found in a tracked file"; exit 1
+          fi
+          echo "no Groq key prefix in tracked files"
+      - name: No tracked .env or database files
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.db$|\.sqlite3?$'; then
             echo "A .env or database file is tracked"; exit 1
           fi
-          if git ls-files -z -- . ':!:.github/workflows/ci.yml' | xargs -0 grep -nIE \
-            'gsk_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_|sk-[A-Za-z0-9]{20,}|BEGIN (RSA|OPENSSH|EC) PRIVATE' ; then
-            echo "Possible secret found"; exit 1
-          fi
-          echo "secret scan clean"
 
   backend:
     runs-on: ubuntu-latest
