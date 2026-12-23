@@ -51,6 +51,8 @@
 
 ## Open questions
 - *Answered 2026-12-22:* Stage 3 baseline overlap → **option B**, use the Stage 3 copies (see Decisions log and the change log).
+- **Docker choices to confirm (Phase 10):** I used ordinary defaults that the guide does not fix: nginx `1.27-alpine` to serve the built dashboard, Node `22-alpine` for the build, web on port `8080`, API on `8000`, and uv pinned to `0.14.0` to match the lockfile tool. Change any of them if you prefer.
+- **Docker verification:** Docker `29.5.3` is installed, but the Docker Desktop engine was not running, so the images have not been built yet. Options: start Docker Desktop and build locally (a ~2 GB VM on the 8 GB laptop), or verify in CI.
 - **Stage 3b** (other panel models): ask after Stage 3 results.
 - **Known limitations (recorded 2026-12-21, user item 3):**
   - `app/analysis/scoring.py` (`score_episodes`) **ignores `human_label`/`human_outcome_code`**. A `needs_review` row is left out of ASR whatever its human label says.
@@ -105,6 +107,27 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 11:40] Phase 10 - Docker: API and dashboard images + compose (not yet built)
+- Did: Wrote the following. No app, harness or frozen-suite file changed; the Stage 3 judge job kept running untouched.
+  - `backend/Dockerfile`: Python 3.12-slim with uv `0.14.0` copied from `ghcr.io/astral-sh/uv`. Two-layer `uv sync` (`--frozen --no-install-project`, then `--locked`), `UV_NO_DEV=1`, venv on PATH. `CANARYLAB_DB_PATH=/data/canarylab.db`; runs `uvicorn app.main:app` on 8000. No Ollama, no secrets.
+  - `backend/.dockerignore`: excludes `.venv`, `.env*`, `*.db`, `transcripts` and caches.
+  - `frontend/Dockerfile`: `node:22-alpine` runs `npm ci && npm run build` with `VITE_API_URL` as a build arg, then `nginx:1.27-alpine` serves `dist`.
+  - `frontend/nginx.conf`: SPA fallback.
+  - `frontend/.dockerignore`.
+  - `docker-compose.yml`: `api` (8000; binds `./canarylab.db` → `/data/canarylab.db` and `./transcripts` read-only; optional `.env`) and `web` (8080).
+- **Docs checked (2026-12-23):**
+  - uv Docker integration guide: pin the version via `COPY --from=ghcr.io/astral-sh/uv:<x.y.z>`, two-step intermediate layers, `UV_COMPILE_BYTECODE`, `UV_LINK_MODE=copy`, `UV_NO_DEV`, `.venv` in `.dockerignore`.
+  - Vite reads `VITE_*` env vars at build time, so the API URL is baked in when the image is built.
+- Files: `backend/Dockerfile`, `backend/.dockerignore`, `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore`, `docker-compose.yml`, `CONTEXT.md`
+- Why: Build Guide Rev 2 section 13 (Phase 10: Dockerfile + `docker-compose.yml`); user request "start the docker work". Done ahead of the Stage 3 results, which are waiting on the judge drip.
+- Verified:
+  - `docker compose config -q` → valid.
+  - `ruff check .` → clean.
+  - `pytest` → **59 passed**.
+  - **Not yet:** `docker build` and `compose up`, because the Docker engine was not running.
+- Issues: see Open questions (Docker defaults; how to verify the build).
+- Next: Build and run the images, locally or in CI. Then the Phase 10 CI workflow (`ci.yml`: lint, pytest with the fake model, frontend build, secret scan, plus a Docker build job if wanted). Compute the Stage 3 results once judging finishes.
 
 ### [2026-12-23 01:30] Phase 9, Stage 3 - Held-out baseline swapped to Stage 3 copies (user option B)
 - Did:

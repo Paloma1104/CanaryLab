@@ -1,2 +1,32 @@
-# Placeholder docker-compose.yml — completed in Phase 10
-services: {}
+# CanaryLab: API + dashboard (Build Guide Rev 2, Phase 10).
+# Serves stored runs only; no Ollama, no model runs (those happen on Kaggle).
+#
+#   docker compose up --build
+#   API:       http://localhost:8000/health
+#   Dashboard: http://localhost:8080
+#
+# Needs ./canarylab.db at the repo root (the merged results DB). If it does not
+# exist yet, create an empty one first, or Docker will create a directory there.
+services:
+  api:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CANARYLAB_DB_PATH: /data/canarylab.db
+    volumes:
+      - ./canarylab.db:/data/canarylab.db
+      - ./transcripts:/app/transcripts:ro
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
