@@ -58,6 +58,7 @@
   - `canarylab.db` is `7.3 MB` and `*.db` is gitignored.
   - Options: (a) commit a copy such as `results/canarylab_seed.db` with a `.gitignore` exception; (b) a JSON or CSV export of runs and episodes; (c) attach it to the deploy, Render disk, outside git.
   - Also open: whether transcripts (`transcripts/`, gitignored) ship with it.
+- **CI secret-scan tool:** the guide and README name no scanner. CI uses the same `grep -E` patterns as the pre-push scan (Groq/GitHub/OpenAI-style keys, private key headers, tracked `.env` or `.db`). A dedicated scanner such as gitleaks would need the user's choice.
 - **Charts page scope:** the page already has all four charts (TS vs ASR trade-off, TS vs avg seconds cost, stacked F/A/H outcomes, over-refusal), but plots **one point per run**: every session, split and model, first 20 for outcomes. It has no Stage 3 per-config view or baseline-vs-best outcome comparison. Whether to change it to Stage 3 held-out per config (and baseline vs best for outcomes) needs a user decision.
 - *Answered 2026-12-23:* Stage 3b skipped (see Decisions log).
 - **Known limitations (recorded 2026-12-21, user item 3):**
@@ -119,6 +120,25 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 16:55] Phase 10 - CI workflow completed (secret scan, backend lint + tests, frontend build, Docker)
+- Did: Added three jobs to `.github/workflows/ci.yml`, alongside the existing `docker-build`. All trigger on push and pull_request to `main` and on `workflow_dispatch`, with `contents: read`. No secrets, nothing pushed.
+  - `secret-scan` fails if a `.env`, `.db` or `.sqlite` file is tracked, or if a tracked file matches the pre-push key patterns. The workflow file itself is excluded, because it holds the patterns.
+  - `backend`: `astral-sh/setup-uv@v10` (uv `0.14.0`, Python `3.12`), `uv sync --locked --extra dev`, `uv run ruff check .`, `uv run pytest -v` (fake model; no Ollama).
+  - `frontend`: `actions/setup-node@v7` (Node `22`), `npm ci`, `npm run build`.
+- **Docs checked (2026-12-23):**
+  - GitHub releases pages: `astral-sh/setup-uv` latest major `v10` (v10.4.2), `actions/setup-node` latest major `v7` (v7.2.0), `actions/checkout` `v7`.
+  - uv GitHub Actions guide: setup-uv with a `python-version` input; `uv sync --locked`.
+  - npm cache options were not verified, so none are used.
+- Files: `.github/workflows/ci.yml`, `CONTEXT.md`
+- Why: Build Guide Rev 2 section 13 (Phase 10 CI); user decision card 2026-12-23 ("Finish CI ...").
+- Verified locally:
+  - The workflow parses, with 4 jobs.
+  - The scan command run over the tracked files gives "secret scan clean".
+  - `ruff` clean; `pytest` 59 passed; `npm run build` OK (Vite chunk-size warning only).
+  - The GitHub Actions result is to be confirmed after the push.
+- Issues: the secret-scan tool choice is unspecified (Open questions).
+- Next: the CI result on GitHub; the user's answers on the DB seed export and the Charts page scope; Phase 11.
 
 ### [2026-12-23 16:40] Phase 10 - Stage 3 results export; Stage 3b skipped
 - Did:

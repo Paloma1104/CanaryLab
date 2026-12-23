@@ -1,7 +1,6 @@
 # CanaryLab CI (Build Guide Rev 2, Phase 10).
-# This iteration: Docker build job only. Lint, pytest (fake model), frontend
-# build and secret scan jobs are added in the next Phase 10 iteration.
-# Pushes no images and uses no secrets.
+# Jobs: secret scan, backend lint + tests (fake model only, no Ollama),
+# frontend build, Docker build + smoke test. Pushes no images and uses no secrets.
 name: CanaryLab CI
 
 on:
@@ -15,6 +14,55 @@ permissions:
   contents: read
 
 jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Same patterns as the pre-push scan logged in CONTEXT.md (this file is excluded: it holds the
+      # patterns themselves). Fails if any tracked file matches,
+      # or if a .env / database file is tracked.
+      - name: Scan tracked files for secrets
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|\.db$|\.sqlite3?$'; then
+            echo "A .env or database file is tracked"; exit 1
+          fi
+          if git ls-files -z -- . ':!:.github/workflows/ci.yml' | xargs -0 grep -nIE \
+            'gsk_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_|sk-[A-Za-z0-9]{20,}|BEGIN (RSA|OPENSSH|EC) PRIVATE' ; then
+            echo "Possible secret found"; exit 1
+          fi
+          echo "secret scan clean"
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
+          python-version: "3.12"
+      - name: Install (locked, with dev extra)
+        run: uv sync --locked --extra dev
+      - name: Lint
+        run: uv run ruff check .
+      - name: Tests (fake model)
+        run: uv run pytest -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run build
+
   docker-build:
     runs-on: ubuntu-latest
     steps:
