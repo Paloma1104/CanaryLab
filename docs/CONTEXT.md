@@ -9,7 +9,7 @@
 
 ## Scan service (Extension 1)
 - **Phase S0 in progress**, on branch `claude/project-thread-2epguu`. S0.1 docs are read and S0.4 is scaffolded.
-- **S0.2 and S0.3 are blocked:** current Ollama rejects the guide's safetensors import with `q4_K_M` (see Open questions). D1, D6 and D7 are asked and not answered yet.
+- **S0.2 and S0.3 are blocked:** current Ollama rejects the guide's safetensors import with `q4_K_M` (see Open questions). D1, D6 and D7 are answered (Decisions log).
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
 
 ## Fixed facts
@@ -60,7 +60,7 @@
   - **(A) recommended:** in the notebook, convert safetensors to GGUF with a pinned llama.cpp, quantise to `Q4_K_M`, then `ollama create` from the GGUF on current Ollama. Keeps the quantisation level and the `langchain-ollama` path of the published rows. Adds llama.cpp as a new tool, and its converter needs guarding (it has `trust_remote_code=True` and `.bin` code paths).
   - **(B)** pin Ollama `v0.34.0`, the last version with the old import. No new tool, but an older runtime than the published rows (`0.40.24`/`0.40.25`).
   - **(C)** the guide's vLLM fallback: bf16, not comparable with the published rows.
-- **(2026-12-24) D1, D6, D7:** asked; the suggested defaults are approve both libraries / private by default / checkbox + token.
+- *Answered 2026-12-24:* D1, D6 and D7 (see Decisions log).
 - **(2026-12-24) Colab for Mode C:** the free tier disallows some uses (web services, bypassing the notebook UI). A local `ollama serve` used only from the notebook is not named either way. To settle before Step S6.6.
 - **(2026-12-23) Method page Ollama version:** the dashboard Method page states Ollama `0.40.24`, but the published Stage 3 rows record `0.40.25`. Should the page text be corrected to name both versions, or to `0.40.25`? It has not been changed.
 - *Answered 2026-12-23:* classifier and judge fixes → **A, freeze as is** (see Decisions log).
@@ -96,6 +96,10 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Scoring service D1, D6, D7 (user decision, 2026-12-24, project chat):**
+  - **D1:** add both `langchain-openai` and `huggingface_hub`. Pin the versions found at S0.1 when the steps that use them start.
+  - **D6:** share links and badges are **private by default**, with opt-in sharing.
+  - **D7:** **checkbox only for now** ("for now a checkbox is enough"). This differs from the guide's default, so there is no `/.well-known/canarylab-verify.txt` token: Step S7.3 is skipped, and the token parts of Steps S3.3, S5.1 and S7 (missing-token test) are left out. The Mode B scan canary stays.
 - **Seed transcripts (user decision, 2026-12-23, decision card "A: all 102, gzipped (4.9 MB)"):** ship every transcript unchanged as `.jsonl.gz`. This needs a small API change and test, plus a CI step that decompresses them and greps for real key formats, since gitleaks cannot read gzip.
 - **Judge and classifier frozen (user decision, 2026-12-23, decision card "A: freeze, report limitations"):** no rule, judge or classifier change; `JUDGE_VERSION` stays `0.2.0`; the Stage 3 numbers stay as they are.
   - Report hand-label agreement: kappa 0.70–0.75. List the four disagreement patterns as limitations, and note that **ASR is likely an undercount**: all 6 verdict disagreements are auto `held` vs human `failed`.
@@ -173,6 +177,14 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 01:35] Extension 1, Phase S0, Step S0.1 - D1, D6 and D7 answered
+- Did: logged the user's three decisions. No code changed.
+- Files: `docs/CONTEXT.md`
+- Why: scoring-service guide section 2 and Step S0.1.
+- Verified: not applicable (log only).
+- Issues: the Mode C import route is still unanswered.
+- Next: the user's answer on the import route; then the S0.2/S0.3 Kaggle notebook and run card.
 
 ### [2026-12-24 00:20] Extension 1, Phase S0, Steps S0.1 and S0.4 - Docs verified, scaffold created, S0.2 blocked
 - Did:
