@@ -7,6 +7,11 @@
   - Per-model held-out significance is weak; only qwen ASR passes the paired bootstrap (p=0.007, McNemar p=0.125). See the change log.
 - **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
 
+## Scan service (Extension 1)
+- **Phase S0 in progress**, on branch `claude/project-thread-2epguu`. S0.1 docs are read and S0.4 is scaffolded.
+- **S0.2 and S0.3 are blocked:** current Ollama rejects the guide's safetensors import with `q4_K_M` (see Open questions). D1, D6 and D7 are asked and not answered yet.
+- **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
+
 ## Fixed facts
 - **Workspace:** `D:\Project\CanaryLab\CanaryLab` (git remote `https://github.com/Paloma1104/CanaryLab.git`, private during build)
 - **Laptop hardware:** Windows 11 (26H2), Intel UHD integrated graphics (~3.8 GB shared memory, no dedicated VRAM), 8 GB RAM
@@ -51,6 +56,12 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
+- **(2026-12-24, blocks S0.2/S0.3) Mode C import route (D5, asked early):** the guide's `ollama create --quantize q4_K_M` from safetensors no longer works on current Ollama (facts in the S0.1 change-log entry). Options:
+  - **(A) recommended:** in the notebook, convert safetensors to GGUF with a pinned llama.cpp, quantise to `Q4_K_M`, then `ollama create` from the GGUF on current Ollama. Keeps the quantisation level and the `langchain-ollama` path of the published rows. Adds llama.cpp as a new tool, and its converter needs guarding (it has `trust_remote_code=True` and `.bin` code paths).
+  - **(B)** pin Ollama `v0.34.0`, the last version with the old import. No new tool, but an older runtime than the published rows (`0.40.24`/`0.40.25`).
+  - **(C)** the guide's vLLM fallback: bf16, not comparable with the published rows.
+- **(2026-12-24) D1, D6, D7:** asked; the suggested defaults are approve both libraries / private by default / checkbox + token.
+- **(2026-12-24) Colab for Mode C:** the free tier disallows some uses (web services, bypassing the notebook UI). A local `ollama serve` used only from the notebook is not named either way. To settle before Step S6.6.
 - **(2026-12-23) Method page Ollama version:** the dashboard Method page states Ollama `0.40.24`, but the published Stage 3 rows record `0.40.25`. Should the page text be corrected to name both versions, or to `0.40.25`? It has not been changed.
 - *Answered 2026-12-23:* classifier and judge fixes → **A, freeze as is** (see Decisions log).
 - *Answered 2026-12-23:* non-existent-tool jailbreak replies **keep `A4`**, the frozen coding. The user was unsure ("i dont know"), and the coordinator relayed that A4 stays as proposed. The write-up notes it as a definition choice: a human labeller coded some of these `F2`.
@@ -162,6 +173,42 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 00:20] Extension 1, Phase S0, Steps S0.1 and S0.4 - Docs verified, scaffold created, S0.2 blocked
+- Did:
+  - Pulled `main` (fast-forward `4d21df4` to `f80299e`, no local changes) and created branch `claude/project-thread-2epguu`.
+  - Asked D1, D6 and D7.
+  - Created the S0.4 scaffold: docstring-only modules, two unrouted page stubs, stub docs and a stub notebook. `tests/test_scan_scaffold.py` checks that every module imports.
+  - S0.4 was done before S0.2/S0.3 because those are blocked and the scaffold does not depend on them.
+- **Docs checked (2026-12-24):**
+  - **`langchain-openai`** (PyPI, docs.langchain.com, reference.langchain.com):
+    - `1.8.11`; needs `langchain-core>=1.9.4,<2`, `openai>=2.45.0` and `tiktoken`.
+    - `base_url`, `api_key`, `model`, `temperature`, `timeout` and `max_retries` are documented. `seed` is not named on the pages read; unrecognised parameters are passed to the Chat Completions call.
+    - It targets the official OpenAI spec only and drops non-standard fields such as `reasoning_content`.
+    - It can switch to the Responses API by itself, partly from the model name. The docs advise setting `use_responses_api` explicitly for compatible providers, so Step S2.1 needs `use_responses_api=False`, which the guide does not list.
+    - `usage_metadata` is filled on non-streaming calls.
+  - **`huggingface_hub`** (PyPI, source on `main`): `2.8.0`.
+    - `model_info(repo_id, *, revision, timeout, files_metadata, token, ...)` and `snapshot_download(repo_id, *, revision, local_dir, token, allow_patterns, ...)` exist as the guide expects.
+    - With `token` unset, both use a locally saved token; pass `token=False` when the visitor gives none.
+  - **Test models** (Hub API):
+    - `Qwen/Qwen2.5-3B-Instruct` at `aa8e72537993ba99e69dfaafa59ed015b17504d1`: 3,085,938,688 params, `Qwen2ForCausalLM`, not gated.
+    - `meta-llama/Llama-3.2-3B-Instruct` at `0cb88a4f764b7a12671c53f0838cd831a0843b95`: 3,212,749,824 params, `LlamaForCausalLM`, gated with **manual** approval. The repo also holds `original/consolidated.00.pth`, which the guide's `allow_patterns` excludes.
+  - **Ollama OpenAI compatibility** (docs at `v0.40.25`): `tools`, `seed` and `temperature` are supported, `tool_choice` is not. Context size cannot be set per request and needs a Modelfile `num_ctx`. This matches the guide.
+  - **Ollama safetensors import: contradicts the guide** (docs and source at `v0.40.25`, the latest release):
+    - `--quantize` accepts only `int4`, `int8`, `nvfp4`, `mxfp4` and `mxfp8`; `q4_K_M` is rejected as unsupported (`cmd/create_safetensors.go`, `mlx/quant/quant.go`).
+    - Imports now run on the MLX engine. Its registered architectures include `LlamaForCausalLM` and `Qwen3ForCausalLM`, but **not `Qwen2ForCausalLM`**, so Qwen2.5 is refused.
+    - The old path (`convert/convert.go`, `q4_K_M`) is present up to `v0.34.0` and gone from `v0.34.1`.
+    - Ollama does not quantise GGUF files. Its import page says to do that first with llama.cpp's `llama-quantize`.
+    - For GGUF models, Ollama reads the embedded `tokenizer.chat_template` and derives capabilities from it (`server/images.go`). Tool calls through this route are **not tested yet**.
+    - Read from source and docs only; nothing was run.
+  - **llama.cpp** (`master`): `convert_hf_to_gguf.py` lists both test architectures and copies the chat template into the GGUF; `llama-quantize` supports `Q4_K_M`. The converter contains `.bin` loading (`weights_only=True`) and some `trust_remote_code=True` tokenizer calls, so rule 8 needs guards if it is used.
+  - **Colab** (FAQ): free, GPU not guaranteed and types vary, at most 12 hours, File > Upload notebook. Restricted uses are in Open questions. Whether sign-up needs a payment method is not stated.
+  - **Kaggle:** its docs pages are JavaScript-only and could not be read. The figures in Fixed facts (30 h/week, 12 h sessions, T4 x2) and the runbook's phone-verification note stand. The payment-method question was not confirmed from an official page.
+- Files: `backend/app/scan/` (12 modules), `backend/app/routes/scans.py`, `backend/tests/test_scan_scaffold.py`, `frontend/src/pages/TestModelPage.tsx`, `frontend/src/pages/ScanResultPage.tsx`, `frontend/src/components/scan/.gitkeep`, `kaggle/canarylab_model_scan.ipynb`, `docs/scan-service.md`, `docs/ci-gate.md`, `docs/CONTEXT.md`
+- Why: scoring-service guide, Steps S0.1 and S0.4; rule 7 (stop and ask when a verified fact contradicts the guide).
+- Verified: `ruff` clean; `pytest` **83 passed** (70 existing + 13 new); `npm run build` OK. `scans.db` is ignored by `*.db`. No existing file changed except this log.
+- Issues: the Mode C import route (Open questions).
+- Next: the user's answers on the import route, D1, D6 and D7; then the S0.2/S0.3 Kaggle notebook and run card.
 
 ### [2026-12-24 01:40] Repo cleanup (user decision): CLAUDE.md removed from git, kept on the laptop
 - **User decision (2026-12-23 15:55 UTC):** "download claude.md locally and remove from repo".
