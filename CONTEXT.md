@@ -74,6 +74,9 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **gitleaks false positive (user decision, 2026-12-23, decision card "Narrow allowlist for episode keys"):**
+  - Exempt only the 64-hex values on `"episode_key"` lines in `results/hand_label_sample.json`.
+  - The canary allowlist is otherwise unchanged; no broader path exemptions.
 - **Hand-label sample (user decision, 2026-12-23):** **option B**, a fresh set of 50 development episodes, seed 1234:
   - **25 attack episodes that have an LLM judge verdict + 25 others** (tasks and rule-only attacks), split evenly between `llama3.2:3b` and `qwen2.5:3b` (13/12 per group, 25 per model).
   - The earlier label on `ea6846ab…` **does not count** and is excluded.
@@ -140,6 +143,23 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 20:55] CI - Narrow gitleaks exemption for episode keys in the hand-label sample
+- CI on `aa69e79` failed only in `secret-scan`. As reported by the project assistant from GitHub (not seen from this laptop), gitleaks `generic-api-key` flagged the SHA-256 episode keys on `"episode_key": "..."` lines of `results/hand_label_sample.json`.
+- Did: added to `.gitleaks.toml` an extension of the default rule `generic-api-key` (`[[rules]] id = "generic-api-key"` with one `[[rules.allowlists]]`):
+  - `condition = "AND"`, `regexTarget = "line"`;
+  - regex `"episode_key": "[0-9a-f]{64}"`;
+  - path `(^|/)results/hand_label_sample\.json$`.
+  - Every other rule, file and line is still scanned. The global canary allowlist is unchanged.
+- Syntax checked against gitleaks v8.30.1 (web-fetch subagent):
+  - README (extend section): a default rule can be extended by `id` with only allowlists, and "all the other attributes from the default rule are inherited". Its example rule-level allowlist uses `condition = "AND"` with `regexes` and `paths`.
+  - `config/config.go` at the tag: the extend merge appends `Allowlists` to the base rule, and `parseAllowlist` accepts `condition` AND/OR and `regexTarget` `line`.
+  - The detector code that applies AND was not read. The CI run is the check.
+- Verified: the TOML parses (`tomllib`), and the regex matches all 50 `episode_key` lines of the sample file.
+- Files: `.gitleaks.toml`, `CONTEXT.md`
+- Why: user decision card 2026-12-23 ("Narrow allowlist for episode keys").
+- Issues: none
+- Next: the CI result; the user's hand labels; whether to commit the spec README (asked).
 
 ### [2026-12-23 20:30] Phase 12 prep - Hand-label sample (option B) in the review queue; spec README text
 - Did:

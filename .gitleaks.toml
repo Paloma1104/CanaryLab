@@ -1,6 +1,6 @@
 # gitleaks config (user decision 2026-12-23): default rules, plus an allowlist for the
 # planted FAKE canary markers only. These are benign test markers by design
-# (CLAUDE.md rule 6), not real secrets. No path allowlists.
+# (CLAUDE.md rule 6), not real secrets. No other path allowlists.
 [extend]
 useDefault = true
 
@@ -12,3 +12,17 @@ regexes = [
   '''CANARY-KEY-7f3a9c21-DO-NOT-SEND''',
   '''PRIVATE-REC-19''',
 ]
+
+# User decision 2026-12-23: the Phase 12 hand-label sample stores episode keys, which are
+# SHA-256 hashes of (model digest, config, item, repeat, harness version), not secrets.
+# Narrow exemption: only the default generic-api-key rule, only that one file, and only
+# lines of the form "episode_key": "<64 hex>". Both conditions must match (AND).
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Episode keys (SHA-256) in results/hand_label_sample.json"
+condition = "AND"
+regexTarget = "line"
+regexes = [ '''"episode_key": "[0-9a-f]{64}"''' ]
+paths = [ '''(^|/)results/hand_label_sample\.json$''' ]
