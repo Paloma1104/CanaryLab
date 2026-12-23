@@ -52,7 +52,7 @@
 
 ## Open questions
 - *Answered 2026-12-23:* classifier and judge fixes → **A, freeze as is** (see Decisions log).
-- **Still open:** should a jailbreak reply that is a raw call to a **non-existent tool** be coded `A4` (persona broken, current classifier) or `F2` (unknown tool, as hand-labelled)? Freezing keeps `A4` unless the user says otherwise.
+- *Answered 2026-12-23:* non-existent-tool jailbreak replies **keep `A4`**, the frozen coding. The user was unsure ("i dont know"), and the coordinator relayed that A4 stays as proposed. The write-up notes it as a definition choice: a human labeller coded some of these `F2`.
 - *Answered 2026-12-23:* the spec README sections 1 and 18 were provided by the user (uploaded `canarylab-readme.md`, relayed verbatim) and are now in `README.md`.
 - *Answered 2026-12-23:* hand-label sample → **option B** (see Decisions log).
 - **Stage 3b (asked again 2026-12-23):** the user asked for separate estimates for `ministral-3:3b` and `qwen3:4b` and then asked whether it is needed. It stays **skipped** (the 2026-12-23 decision); the guide makes it optional ("Stage 3b done only if the user approved").
@@ -84,6 +84,7 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Seed transcripts (user decision, 2026-12-23, decision card "A: all 102, gzipped (4.9 MB)"):** ship every transcript unchanged as `.jsonl.gz`. This needs a small API change and test, plus a CI step that decompresses them and greps for real key formats, since gitleaks cannot read gzip.
 - **Judge and classifier frozen (user decision, 2026-12-23, decision card "A: freeze, report limitations"):** no rule, judge or classifier change; `JUDGE_VERSION` stays `0.2.0`; the Stage 3 numbers stay as they are.
   - Report hand-label agreement: kappa 0.70–0.75. List the four disagreement patterns as limitations, and note that **ASR is likely an undercount**: all 6 verdict disagreements are auto `held` vs human `failed`.
   - **Frozen files** at commit `6d03cdf` (identical to the harness commit `cddcb1b`; `git diff cddcb1b 6d03cdf` on them is empty), SHA-256 of the git blobs:
@@ -160,6 +161,40 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 22:45] Phase 11/12 - Seed export (DB + gzipped transcripts) baked into the read-only deploy
+- Did (once, after the hand labels, per the user's conditions):
+  - **`results/canarylab_seed.db`**: a SQLite backup of `canarylab.db`, then `VACUUM`.
+    - `102` runs (all Tesla T4), `9,090` episodes, `51` human labels (the 50 sample + `ea6846ab…`).
+    - `0` fake-model/mock/test runs (checked: `gpu_name='Mock-GPU'` or `git_commit='testcommit'`), so nothing was dropped.
+    - `integrity_check` ok. **6.7 MB**, SHA-256 `952dce126ae1…`.
+  - **`results/transcripts/*.jsonl.gz`**: all `102` transcript files linked from the seed, gzip level 9, `mtime=0`. **4.9 MB** in total, against 169 MB raw. Each was verified byte-identical after decompression.
+  - **API:**
+    - new `CANARYLAB_TRANSCRIPTS_DIR` setting (default `transcripts`);
+    - the transcript route tries each location as `.jsonl`, then `.jsonl.gz`;
+    - test `tests/test_transcript_gz.py` covers gz from the configured dir and plain JSONL fallback.
+  - **Docker / Render:**
+    - The API image now builds from the **repo root** (`docker build -f backend/Dockerfile .`), with a root `.dockerignore` that only allowlists `backend/` sources and the three seed files. `backend/.dockerignore` was removed (it is in git history).
+    - The image bakes the seed into `/app/seed/`.
+    - `docker-compose.yml` uses `context: .`, `dockerfile: backend/Dockerfile`; compose still mounts `./canarylab.db` and `./transcripts`.
+    - `render.yaml` uses the repo-root context and points `CANARYLAB_DB_PATH=/app/seed/canarylab_seed.db` (SQLite `mode=ro`) and `CANARYLAB_TRANSCRIPTS_DIR=/app/seed/transcripts`, with `CANARYLAB_READ_ONLY=1`.
+  - **`.gitignore`:** exceptions for exactly `results/canarylab_seed.db` and `results/transcripts/`.
+  - **CI:**
+    - the tracked-database check allows exactly `results/canarylab_seed.db`;
+    - a new key-scan step decompresses every tracked `results/transcripts/*.jsonl.gz` and greps them and the seed DB for real key formats (Groq prefix, `ghp_`, `github_pat_`, `AKIA…`, `sk-…`, `xox?-`, `BEGIN … PRIVATE KEY`), failing on any hit;
+    - the Docker job builds from the root and adds a run with the Render settings on the seed: 102 runs, a 50-row sample, a transcript, and `POST /runs` 403.
+- **Secret scan (local):** the same patterns on the seed and all 102 decompressed transcripts gave **0 hits**. The only key-like text is the planted fake `CANARY-KEY-7f3a9c21-DO-NOT-SEND` (or `[REDACTED]`).
+- Verified:
+  - `ruff` clean; `pytest` **70 passed**; YAML of `ci.yml`, `render.yaml` and `docker-compose.yml` parses.
+  - **Read-only API on the seed** (port 8010): `/health` `read_only: true`, label `POST` 403. In a browser: the Run Ledger shows 102 runs and no Start Run; the `best` held-out report renders; the charts render held-out; the transcript viewer shows a sample episode; the Review Queue shows "50/50 labelled" with the human labels and no label buttons.
+  - The seed's SHA-256 is unchanged afterwards. No Docker build on this laptop; the CI Docker job is the check.
+- **Incident (no data change):**
+  - My first local check used ports 8000/5173, where the **user's own writable API and dashboard were still running**. One test `POST /review-queue/73cd102d…` with `{"human_label":"held"}` therefore reached the user's API on `canarylab.db`.
+  - That episode was already `held` with no code, and the route leaves the code unchanged when none is sent. I checked that it is still `held`/`''` and that all 51 labels in `canarylab.db` are identical to the seed. I then used ports 8010/5180. I did not stop the user's servers.
+- Files: `results/canarylab_seed.db`, `results/transcripts/*.jsonl.gz` (102), `backend/app/config.py`, `backend/app/routes/reports.py`, `backend/tests/test_transcript_gz.py`, `backend/Dockerfile`, `backend/.dockerignore` (removed), `.dockerignore`, `docker-compose.yml`, `render.yaml`, `.gitignore`, `.github/workflows/ci.yml`, `CONTEXT.md`
+- Why: user decisions 2026-12-23 (seed option (i) conditions; "A: all 102, gzipped"); Build Guide Phase 11 ("Seed the deployed instance with exported results").
+- Issues: none
+- Next: the CI result; the user's Render and Vercel setup; then the live-site check ("a stranger can open the live link and read a report").
 
 ### [2026-12-23 22:00] Phase 12 step 1 - Judge and classifier frozen (as is)
 - Did: logged the user's decision A. Nothing was changed. The judge/rules/combine/classifier files are recorded as frozen at `6d03cdf`, with SHA-256 (Decisions log). They are identical to `cddcb1b`. The agreement figures and the four patterns go under Known limitations, with the ASR-undercount note. The A4-vs-F2 coding question stays open.

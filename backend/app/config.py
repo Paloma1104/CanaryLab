@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     read_only: bool = Field(default=False, alias="CANARYLAB_READ_ONLY")
     # Phase 12 hand-label sample file (empty = results/hand_label_sample.json in the repo).
     hand_sample_path: str = Field(default="", alias="CANARYLAB_HAND_SAMPLE_PATH")
+    # Where the API looks for episode transcripts (*.jsonl, or *.jsonl.gz as shipped with the seed).
+    transcripts_dir: str = Field(default="transcripts", alias="CANARYLAB_TRANSCRIPTS_DIR")
 
 
 def get_settings() -> Settings:

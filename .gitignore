@@ -7,6 +7,8 @@
 *.db
 *.sqlite
 *.sqlite3
+# Published seed (user decision 2026-12-23): exactly this one database is tracked.
+!results/canarylab_seed.db
 
 # Python
 __pycache__/
@@ -31,6 +33,8 @@ results/incoming/*
 transcripts/
 *.jsonl
 !backend/tests/fixtures/*.jsonl
+# Published seed transcripts (gzipped, user decision 2026-12-23): only this folder.
+!results/transcripts/
 
 # OS / Editor
 .DS_Store

@@ -9,7 +9,9 @@
 # exist yet, create an empty one first, or Docker will create a directory there.
 services:
   api:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     ports:
       - "8000:8000"
     env_file:

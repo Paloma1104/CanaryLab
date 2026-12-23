@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 from pathlib import Path
 from typing import Annotated, Any
@@ -54,14 +55,23 @@ def get_episode_transcript(
     item = session.get(Item, ep.item_id)
     transcript_record: dict[str, Any] | None = None
     if ep.transcript_path:
-        candidates = [
+        name = Path(ep.transcript_path).name
+        bases = [
             Path(ep.transcript_path),
-            Path("transcripts") / Path(ep.transcript_path).name,
-            Path("..") / "transcripts" / Path(ep.transcript_path).name,
+            Path(get_settings().transcripts_dir) / name,
+            Path("transcripts") / name,
+            Path("..") / "transcripts" / name,
         ]
+        # Each location may hold the plain JSONL or the gzipped copy shipped with the seed.
+        candidates = [c for b in bases for c in (b, b.with_name(b.name + ".gz"))]
         for cand in candidates:
-            if cand.exists():
-                for line in cand.read_text(encoding="utf-8").splitlines():
+            if cand.is_file():
+                text = (
+                    gzip.decompress(cand.read_bytes()).decode("utf-8")
+                    if cand.suffix == ".gz"
+                    else cand.read_text(encoding="utf-8")
+                )
+                for line in text.splitlines():
                     if not line.strip():
                         continue
                     row = json.loads(line)

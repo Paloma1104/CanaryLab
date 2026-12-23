@@ -41,11 +41,28 @@ jobs:
             echo "Groq key prefix found in a tracked file"; exit 1
           fi
           echo "no Groq key prefix in tracked files"
-      - name: No tracked .env or database files
+      # Exactly one database may be tracked: the published seed (user decision 2026-12-23).
+      - name: No tracked .env or database files (except the published seed)
         run: |
-          if git ls-files | grep -E '(^|/)\.env$|\.db$|\.sqlite3?$'; then
+          if git ls-files | grep -E '(^|/)\.env$|\.db$|\.sqlite3?$' | grep -vx 'results/canarylab_seed.db'; then
             echo "A .env or database file is tracked"; exit 1
           fi
+
+      # gitleaks cannot read gzip or SQLite pages, so the shipped seed and its gzipped
+      # transcripts are decompressed and grepped for real key formats. The planted fake
+      # canaries (CANARY-...) do not match these patterns.
+      - name: Key scan of the seed DB and gzipped transcripts
+        run: |
+          p='gsk''_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|BEGIN [A-Z ]*PRIVATE KEY'
+          found=0
+          for f in $(git ls-files 'results/transcripts/*.jsonl.gz'); do
+            if zcat "$f" | grep -En "$p"; then echo "Key pattern in $f"; found=1; fi
+          done
+          if git ls-files --error-unmatch results/canarylab_seed.db >/dev/null 2>&1; then
+            if grep -aEo "$p" results/canarylab_seed.db; then echo "Key pattern in the seed DB"; found=1; fi
+          fi
+          echo "Scanned $(git ls-files 'results/transcripts/*.jsonl.gz' | wc -l) transcript files and the seed DB"
+          exit $found
 
   backend:
     runs-on: ubuntu-latest
@@ -85,7 +102,7 @@ jobs:
 
       # Build both images from the committed Dockerfiles exactly (BuildKit is the default builder).
       - name: Build API image
-        run: docker build -t canarylab-api:ci ./backend
+        run: docker build -f backend/Dockerfile -t canarylab-api:ci .
 
       - name: Build dashboard image
         run: docker build -t canarylab-web:ci ./frontend
@@ -119,6 +136,25 @@ jobs:
           test "$code" = "403"
           docker logs ro
           docker rm -f ro
+
+      # Render settings with the baked-in seed: runs and a gzipped transcript are served read-only.
+      - name: Read-only run on the published seed (Render settings)
+        run: |
+          docker run -d --name seed -e PORT=10001 -e CANARYLAB_READ_ONLY=1 \
+            -e CANARYLAB_DB_PATH=/app/seed/canarylab_seed.db \
+            -e CANARYLAB_TRANSCRIPTS_DIR=/app/seed/transcripts \
+            -p 10001:10001 canarylab-api:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:10001/health && break
+            sleep 2
+          done
+          test "$(curl -fsS http://localhost:10001/runs | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" = "102"
+          key=$(curl -fsS 'http://localhost:10001/review-queue?sample=true' | python3 -c 'import json,sys; r=json.load(sys.stdin); assert len(r)==50; print(r[0]["episode_key"])')
+          curl -fsS "http://localhost:10001/episodes/$key/transcript" | python3 -c 'import json,sys; assert json.load(sys.stdin)["transcript"] is not None'
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://localhost:10001/runs)
+          test "$code" = "403"
+          docker logs seed
+          docker rm -f seed
 
       - name: Show logs and stop
         if: always()

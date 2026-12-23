@@ -1,0 +1,10 @@
+# API image build context is the repo root (so the published seed can be baked in).
+# Send only what the image needs: the backend package and the published seed files.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/app
+!results/canarylab_seed.db
+!results/transcripts
+!results/hand_label_sample.json
+**/__pycache__

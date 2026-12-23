@@ -1,5 +1,6 @@
-# CanaryLab API image (Build Guide Rev 2, Phase 10).
-# Serves stored runs from a mounted SQLite file. No Ollama and no secrets in the image.
+# CanaryLab API image (Build Guide Rev 2, Phases 10-11).
+# Build from the repo root:  docker build -f backend/Dockerfile .
+# Serves stored runs only: no Ollama and no secrets in the image.
 # Pattern follows the uv Docker guide (docs.astral.sh/uv/guides/integration/docker/).
 FROM python:3.12-slim
 
@@ -15,20 +16,28 @@ WORKDIR /app
 
 # Dependencies first (cached layer), then the project itself.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=backend/uv.lock,target=uv.lock \
+    --mount=type=bind,source=backend/pyproject.toml,target=pyproject.toml \
     uv sync --frozen --no-install-project
 
-COPY pyproject.toml uv.lock ./
-COPY app ./app
+COPY backend/pyproject.toml backend/uv.lock ./
+COPY backend/app ./app
 
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked
 
-ENV PATH="/app/.venv/bin:$PATH" \
-    CANARYLAB_DB_PATH=/data/canarylab.db
+# Published seed (Phase 12 export): results DB, gzipped transcripts, hand-label sample.
+# The read-only deploy (render.yaml) points CANARYLAB_DB_PATH and CANARYLAB_TRANSCRIPTS_DIR here.
+COPY results/canarylab_seed.db /app/seed/canarylab_seed.db
+COPY results/transcripts /app/seed/transcripts
+COPY results/hand_label_sample.json /app/seed/hand_label_sample.json
 
-# Transcripts are looked up under ./transcripts (relative to /app); mount them there.
+# Defaults for docker-compose: a mounted DB and mounted transcripts.
+ENV PATH="/app/.venv/bin:$PATH" \
+    CANARYLAB_DB_PATH=/data/canarylab.db \
+    CANARYLAB_TRANSCRIPTS_DIR=/app/transcripts \
+    CANARYLAB_HAND_SAMPLE_PATH=/app/seed/hand_label_sample.json
+
 RUN mkdir -p /data /app/transcripts
 
 EXPOSE 8000
