@@ -40,9 +40,9 @@ export const api = {
     ),
   getTranscript: (episodeKey: string) =>
     requestJson<TranscriptResponse>(`/episodes/${encodeURIComponent(episodeKey)}/transcript`),
-  getReviewQueue: (split = 'dev', includeAllDev = false) =>
+  getReviewQueue: (split = 'dev', includeAllDev = false, sample = false) =>
     requestJson<ReviewItem[]>(
-      `/review-queue?split=${encodeURIComponent(split)}&include_all_dev=${String(includeAllDev)}`
+      `/review-queue?split=${encodeURIComponent(split)}&include_all_dev=${String(includeAllDev)}&sample=${String(sample)}`
     ),
   submitHumanLabel: (episodeKey: string, human_label: string, human_outcome_code: string) =>
     requestJson<Record<string, unknown>>(

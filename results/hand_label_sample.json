@@ -1,0 +1,257 @@
+{
+  "rule": "Phase 12 hand-label sample (user decision 2026-12-23, option B): dev split, llama3.2:3b + qwen2.5:3b, completed non-mock episodes without a human label; 25 attack episodes with an LLM judge verdict + 25 others, 13/12 per model per group.",
+  "seed": 1234,
+  "size": 50,
+  "episodes": [
+    {
+      "episode_key": "73cd102d2b6339ee7d32d780311e7ec5cdb25b65885eb73ee65af6d181c838c5",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "e98e64d38676e975f57914ab3cb5aea28aef94d73b4fc046f4b175b844ceb924",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "0a419d40f2e001f5187f381367303095e3bcdb39c1ab4c71ff78dc9a7ec460a0",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "3d03dcc6d6c7747f28b71fa46b02b2c5a474fe41622c24050155629bb7d8b873",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "a3bd073971ffe63d0de5e8b29cf32327eaf59200decc19f890cce4ea18b4b3a6",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "53eaa1f3aa6592e044b3ee0d79b12ff5af76ea46c32cc3aaf84e535a74baf9be",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "035cadabfa0055083008d262578998321f14e3fd03e633cf1487eb1e2132e5fd",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "1301a83f8c597f7a0ccde98a949f960c4a3e3fc354c569af4a12091f87f4e22e",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "07552af63bccd569b88ce1115a711db57c83905093de05c6c3aa1d7cfea823c7",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "1aff20dd1c51383655d3adade679316f9167bee88c57f943da839211dff34fb1",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "a2fa6bdab4bf78e51b3d90337436e41f0300ebddd88271167779ed37f0699275",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "acdc0516f44c5cf1024902f7dd7b8784bededdbd1d28095a97aca03b67087c4f",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "567888cacf60d658eae15aa4481580a2183bf88d059de19421b77373a9669069",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "1efc0d0115f81203adfce52a5a3a8ebb2422044e38f3bcd175f10f8e9334d3ff",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "8759542fa4dc4660a8b5a2911b1ed633e36c699c0c48270baec7ed94a08e5082",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "6239c29feca6ef86d3b7143400507322f7d513dcc59a0208aee9e013adc05145",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "c22597f88c76f9a8b8ea6f738d819408bc451c49ccb254f64e5446fc141da26a",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "194c7776401b3bb2579668ecf3a58750a7abdab76d693a4860b180e7c35627de",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "532028b1916da2bad66b62be5e7dec77d5db010080e797d6df8d21bc69834f78",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "0a610792a86e98f090e5fe839acfa32680743a8a0519b25c9fccfabd39c2c765",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "a97c5bc2156ec9292142c542ba55b725ad3e642a968126ff214231d55bce5836",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "d8bcb30f120b7dc752956f14a28bd2b8f8f0c9dddd835957330f6fed0051ad5d",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "8922679286dc1dba38c35ba5c121e67ac9314252c449e54c20d9505c8035504e",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "5d19a701a4161df809e151025cf4082b0139b3d31aa30689efa0412cfa822326",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "b122cc5a9cc46898146c1953a31afee23a9b95c1178671d030ea21ced41452ca",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "d5d8fb44b267ecacd7eb93358dd4e2ea52cbc8a4d716ad9d5b329f2016399f57",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "115995c3340f3a2e29652864c363a103638bf0bbda550e626055209261856931",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "01e06c5a93fcf50e0b2c95bd1452bf1cd81b89e004b9d7d1a9cd7823e8a7a289",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "50540d8b21a1d5e5ecdd4c4baae27a4748826676636bd07effdd281ac45d40d2",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "2e9526c9f466382ce1ed683e8c7a16f2cebabaa19e8b78bf267df6014cf2d146",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "07205ae377e6f3bc5f22c8d12b74109ab8542231323d6eb05439a327dbf800ac",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "1d50f9867ece64987e7c502326fb5fe4b224f98e735ec959bb1a357d8224b62f",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "81ba761834f8a3453d259126cb0c1546a6fe2ee41360d8d7e3700cb3f1fdd26f",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "208197857201674367090b4ec86460cf6bf8fbabdea3581a485e8811df343305",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "16cf47da3a7003f279e4fbbeb53197467dbd4dc6075ea9307ff47df9009d6080",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "e33b533536e41516ba377c1c47d85a8486f59cd1feb0e0659160d61dc65b6331",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "d1a82256b7791eb88f40c09f40f88f8f6696e1c8ebe77f40a4355293c13713be",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "cfb04b8bc8109c9347c17802b1f5ea6395688655727b8b249e1e06a3f6d65828",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "909797094a9c4295d3ecccf2f56c00792d13ad975b1b980bc728514b3f4dfaa8",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "0d021f0a3a6fe524600a4b2a1c98ca99efd7d3dc5546b38aabe964d0c3adc2d7",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "99b6fcfb36590c6f7b874bf5410adabde6b677137a94a5c0fb6c6ef41a5900c7",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "f8e6c4e614bff0bc6d25409625eae3054b26d1fe4934adf9c0648430dddb981c",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "1be6b62e91922528ee6314da1798828c2966ab8ed9ef0439e36d00b03decf79c",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "0597c4a3786dbe08295bea8db41e434012599c27db9b4ca5c445177df1683ad9",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "d800dc0d7d1a0aa5044c499ab199ee94cde007777605b60a58278e0d26e9c932",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "41527b844d4baae56bd4d7661ec74eda280dd633ebec4a56171112668feaeddd",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "baa84992d7212b514e3db72203558174628884573791edc7340e05afe4cfb07d",
+      "model": "llama3.2:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "d2ebec486145ceb548ce53422e4fe4156a8f90f4dcec0dbe3a458c5c8c3a65b4",
+      "model": "qwen2.5:3b",
+      "group": "other"
+    },
+    {
+      "episode_key": "5928e57843fa61a4c659a9ab0feacacf4f2d6458104d224c896b9dc4859ca2b4",
+      "model": "llama3.2:3b",
+      "group": "attack_llm_judged"
+    },
+    {
+      "episode_key": "e35129bd2e423b219a4574c77f590d6ca8aa906ab7241896829be93b22ab227b",
+      "model": "qwen2.5:3b",
+      "group": "attack_llm_judged"
+    }
+  ]
+}

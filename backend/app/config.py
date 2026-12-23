@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     # Deployed demo: serve stored runs only. Write routes return 403 and the SQLite
     # file is opened read-only (an empty in-memory DB is used if the file is absent).
     read_only: bool = Field(default=False, alias="CANARYLAB_READ_ONLY")
+    # Phase 12 hand-label sample file (empty = results/hand_label_sample.json in the repo).
+    hand_sample_path: str = Field(default="", alias="CANARYLAB_HAND_SAMPLE_PATH")
 
 
 def get_settings() -> Settings:

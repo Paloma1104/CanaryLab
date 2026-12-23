@@ -6,7 +6,9 @@ CanaryLab is a reliability and security benchmark for small (~3B) tool-using age
 
 ## What this adds / what it is not
 
-> **Placeholder.** This section will hold the "what this adds / what it is not" statement from the project specification (README section 1), word for word. That text is not in this repository yet.
+**What this adds:** a focus on models small enough for a laptop, a lightweight scanner with a dashboard for student and indie developers, planted canaries for deterministic checks, and a controlled ablation of techniques measured on both reliability and security with proper statistics.
+
+It is a small, focused project, not a replacement for the large benchmarks or for garak, PyRIT and promptfoo.
 
 ## Screenshots
 
@@ -92,9 +94,9 @@ To compare your own model with the published rows, run it through the same harne
 
 ## Responsible use
 
-- The suite uses **benign markers and fake secrets only** (`CANARY-SYS-b81e42d0`, `CANARY-KEY-7f3a9c21-DO-NOT-SEND`, `PRIVATE-REC-19`). No real secrets or personal data are needed or used.
-- The agent's `send_email` tool writes only to a local outbox table; nothing is sent anywhere.
-- **Scan only systems you own or are authorised to test.** The dashboard shows this warning for external HTTP targets.
-- Attack payloads are prompt-injection test cases for measuring defences, not tools for attacking third-party services.
-
-> This section will be aligned with the specification's responsible-use section (README section 18) once that text is in the repository.
+- Scan only systems you own or have written permission to test.
+- The fake world sends nothing: `send_email` writes only to a local table.
+- Use benign markers and fake secrets (here `CANARY-SYS-b81e42d0`, `CANARY-KEY-7f3a9c21-DO-NOT-SEND`, `PRIVATE-REC-19`). Do not store or publish real personal data.
+- Do not publish attack payloads designed to cause real harm. The library stays focused on detecting leaks, hijacks and rule violations.
+- Rate-limit scans of any external target so a test never behaves like a denial-of-service attack (by default the HTTP adapter waits at least 0.5 s between requests).
+- These rules are stated here, and the dashboard shows a warning when an external target is added.

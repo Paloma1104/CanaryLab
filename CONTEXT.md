@@ -51,13 +51,9 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
-- **README spec text (asked 2026-12-23):** the guide wants the "what this adds / what it is not" statement from the spec README section 1 and its responsible-use section (README 18). That spec README is not in the repo or on this laptop. `README.md` has a marked placeholder for section 1, and a responsible-use section written from the guide's safety rules, to be aligned with README 18. **Ask the user for the text.**
-- **Hand-label sample (asked 2026-12-23):** the guide says "hand-label 50 development episodes ... with the automatic label hidden" but not how the 50 are picked. The review queue has no sampler: "Show all dev episodes" lists all `3,738` dev episodes (`1,722` attack, `289` of them with an LLM verdict; `2,016` task). Options put to the user:
-  - A: stratified random, seed 1234, 25 attack + 25 task, even across the two primary models (only ~4 would carry an LLM verdict, too few for the judge's kappa);
-  - B: 25 attack episodes that have an LLM verdict + 25 others (task and rule-only attack), even across models, seed 1234;
-  - C: simple random 50 of all dev episodes, seed 1234.
-  - Also asked: does the existing label on `ea6846ab…` count as one of the 50?
-- **Stage 3b (asked again 2026-12-23):** the user asked for separate estimates for `ministral-3:3b` and `qwen3:4b` to decide; see the change log. Earlier decision (skip) stands until they answer.
+- *Answered 2026-12-23:* the spec README sections 1 and 18 were provided by the user (uploaded `canarylab-readme.md`, relayed verbatim) and are now in `README.md`.
+- *Answered 2026-12-23:* hand-label sample → **option B** (see Decisions log).
+- **Stage 3b (asked again 2026-12-23):** the user asked for separate estimates for `ministral-3:3b` and `qwen3:4b` and then asked whether it is needed. It stays **skipped** (the 2026-12-23 decision); the guide makes it optional ("Stage 3b done only if the user approved").
 - **Render cache mounts (unverified):** Render documents that it builds with BuildKit, but not `RUN --mount=type=cache/bind`, which `backend/Dockerfile` uses. The first Render deploy is the check.
 - *Answered 2026-12-22:* Stage 3 baseline overlap → **option B**, use the Stage 3 copies (see Decisions log and the change log).
 - *Answered 2026-12-23:* Docker defaults confirmed by the user (see Decisions log).
@@ -78,6 +74,10 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Hand-label sample (user decision, 2026-12-23):** **option B**, a fresh set of 50 development episodes, seed 1234:
+  - **25 attack episodes that have an LLM judge verdict + 25 others** (tasks and rule-only attacks), split evenly between `llama3.2:3b` and `qwen2.5:3b` (13/12 per group, 25 per model).
+  - The earlier label on `ea6846ab…` **does not count** and is excluded.
+  - Dev split only, never held-out.
 - **Live-site gate (user decision, 2026-12-23):** Phase 11 starts now, **without the seed**. The live-site gate (a public demo with real results) **moves to after the seed export**, which happens after the Phase 12 hand labels.
   - Until then, the deploy is tested on an empty database: a friendly empty state with no crash.
   - Read-only mode is proven by tests.
@@ -140,6 +140,38 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 20:30] Phase 12 prep - Hand-label sample (option B) in the review queue; spec README text
+- Did:
+  - **`backend/app/analysis/hand_sample.py`:** `select_hand_label_sample` (pure, seeded `random.Random(1234)`).
+    - Eligible: dev-split items, the two primary models, non-mock runs, `status == completed`, no existing `human_label` (this drops `ea6846ab…`).
+      - Excluding errored episodes (empty replies) is my implementation detail; nothing else is filtered.
+    - Groups: `attack_llm_judged` (attack with an `llm_verdict`) and `other`. Each group takes 13/12 per model from the sorted pool; the final order is shuffled, so groups and models are mixed.
+    - `python -m app.analysis.hand_sample --db ../canarylab.db` wrote **`results/hand_label_sample.json`**: keys, model, group, seed and rule. It refuses to overwrite without `--force`, so the set stays fixed.
+  - **`GET /review-queue?sample=true`:** returns exactly the stored 50, in the stored order. The path comes from `CANARYLAB_HAND_SAMPLE_PATH`; the default is the repo file. A missing file gives `[]`.
+  - **Review Queue page:**
+    - "Hand-label sample (50)" is **on by default**, and blind mode stays on by default.
+    - A progress bar shows "x/50 labelled".
+    - The group (judged or not) is never shown.
+    - The H1 and all-dev views are still there with the sample switched off.
+  - **README:** the placeholders are replaced with the spec README section 1 ("What this adds" / not a replacement for the large benchmarks or garak, PyRIT and promptfoo) and section 18 (responsible use), relayed verbatim from the user's upload, with tense adapted.
+- The sample drawn from `canarylab.db`:
+  - `25` attack with an LLM verdict (13 llama, 12 qwen);
+  - `25` other (12 llama, 13 qwen: `15` task + `10` rule-only attack);
+  - all dev, `0` with a human label, `ea6846ab…` not included.
+- Tests: new `backend/tests/test_hand_sample.py`.
+  - Determinism: the same 50 in the same order with input order reversed, and a different seed gives a different set.
+  - The 25/25 groups and 25 per model.
+  - Exclusions: held-out, benign, error, mock, other models and the labelled `ea6846ab` row are never picked.
+  - The endpoint serves exactly the stored keys in order. A label keeps the row in the sample, and progress counts it.
+  - A missing sample file gives an empty queue.
+- Verified:
+  - `ruff` clean; `pytest` **66 passed**; `npm run build` OK.
+  - In a browser (API on a **copy** of `canarylab.db`): `/review` shows "0/50 labelled", 50 cards, and no auto labels.
+- Files: `backend/app/analysis/hand_sample.py`, `backend/app/config.py`, `backend/app/routes/reports.py`, `backend/tests/test_hand_sample.py`, `frontend/src/api.ts`, `frontend/src/pages/ReviewQueuePage.tsx`, `results/hand_label_sample.json`, `README.md`, `CONTEXT.md`
+- Why: user message 2026-12-23 ("Follow the second option ... don't count the earlier label ..."); Build Guide Rev 2 Phase 12 step 1; spec README 10.4 ("Hand-label 50 episodes from the development set with the automatic label hidden, and report agreement for both the outcome codes and the LLM judge").
+- Issues: none
+- Next: the user labels the 50 locally; then agreement (outcome codes and LLM judge: % and Cohen's kappa), fixes, freeze; then the seed export.
 
 ### [2026-12-23 19:40] Phase 11 - Render/Vercel config, README, demo script, Stage 3b estimate
 - Did:

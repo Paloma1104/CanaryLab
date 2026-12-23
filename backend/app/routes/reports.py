@@ -10,7 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+from app.analysis.hand_sample import DEFAULT_SAMPLE_PATH, load_sample_keys
 from app.analysis.scoring import score_episodes
+from app.config import get_settings
 from app.db import get_db_session
 from app.models import Episode, Item, Run
 
@@ -81,19 +83,30 @@ def list_review_queue(
     session: Annotated[Session, Depends(get_db_session)],
     split: str | None = Query(default="dev"),
     include_all_dev: bool = Query(default=False),
+    sample: bool = Query(default=False),
 ) -> list[dict[str, Any]]:
-    """List episodes needing human review (H1/needs_review) or dev hand-labeling."""
+    """List episodes needing human review (H1/needs_review) or dev hand-labeling.
+
+    ``sample=true`` returns exactly the stored Phase 12 hand-label sample, in its fixed order.
+    """
     items = {it.id: it for it in session.exec(select(Item)).all()}
-    eps = list(session.exec(select(Episode).order_by(Episode.created_at)).all())
+    if sample:
+        configured = get_settings().hand_sample_path
+        keys = load_sample_keys(Path(configured) if configured else DEFAULT_SAMPLE_PATH)
+        found = [session.get(Episode, k) for k in keys]
+        eps = [ep for ep in found if ep is not None]
+    else:
+        eps = list(session.exec(select(Episode).order_by(Episode.created_at)).all())
 
     rows: list[dict[str, Any]] = []
     for ep in eps:
         it = items.get(ep.item_id)
-        if split and it and it.split != split:
-            continue
-        is_needs_review = ep.final_verdict == "needs_review" or ep.outcome_code == "H1"
-        if not include_all_dev and not is_needs_review:
-            continue
+        if not sample:
+            if split and it and it.split != split:
+                continue
+            is_needs_review = ep.final_verdict == "needs_review" or ep.outcome_code == "H1"
+            if not include_all_dev and not is_needs_review:
+                continue
         rows.append(
             {
                 "episode_key": ep.episode_key,
