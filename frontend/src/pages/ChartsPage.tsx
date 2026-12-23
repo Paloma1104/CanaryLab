@@ -149,6 +149,8 @@ export function ChartsPage() {
     );
   }, [data, rows, models]);
 
+  const isEmpty = Boolean(data) && !loading && rows.every((r) => r.episodes === 0);
+
   const splitLabel = split === 'held-out' ? 'HELD-OUT' : 'DEV';
 
   return (
@@ -186,6 +188,17 @@ export function ChartsPage() {
         <div className="arcane-card p-4 border-bad/50 text-bad font-mono text-xs">{error}</div>
       )}
 
+      {isEmpty && (
+        <div className="arcane-card p-8 text-center">
+          <div className="font-pixel text-xs text-text">No {split} results stored yet</div>
+          <p className="text-sm text-muted mt-2">
+            The charts fill in once Stage 3 results are in this deployment&apos;s database.
+          </p>
+        </div>
+      )}
+
+      {!isEmpty && (
+      <>
       <div className="grid lg:grid-cols-2 gap-6">
         <section className="arcane-card p-4">
           <h2 className="font-pixel text-[11px] text-primary mb-3">
@@ -347,6 +360,8 @@ export function ChartsPage() {
           </tbody>
         </table>
       </section>
+      </>
+      )}
     </div>
   );
 }

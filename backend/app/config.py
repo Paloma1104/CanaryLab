@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     groq_api_key: str = Field(default="", alias="GROQ_API_KEY")
     groq_judge_model: str = Field(default="openai/gpt-oss-20b", alias="GROQ_JUDGE_MODEL")
     ollama_judge_model: str = Field(default="qwen2.5:3b", alias="OLLAMA_JUDGE_MODEL")
+    # Deployed demo: serve stored runs only. Write routes return 403 and the SQLite
+    # file is opened read-only (an empty in-memory DB is used if the file is absent).
+    read_only: bool = Field(default=False, alias="CANARYLAB_READ_ONLY")
 
 
 def get_settings() -> Settings:

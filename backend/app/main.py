@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from app.config import get_settings
 from app.db import init_db, make_engine
 from app.routes.attacks import router as items_router
 from app.routes.charts import router as charts_router
@@ -21,7 +23,8 @@ from app.runner.store import HARNESS_VERSION
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Initialize SQLite tables on application startup."""
     engine = make_engine()
-    init_db(engine)
+    if not get_settings().read_only:
+        init_db(engine)
     yield
 
 
@@ -41,12 +44,27 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    read_only = get_settings().read_only
+
+    if read_only:
+
+        @application.middleware("http")
+        async def reject_writes(request: Request, call_next):  # type: ignore[no-untyped-def]
+            """Read-only deploy: every mutating request is refused before routing."""
+            if request.method not in ("GET", "HEAD", "OPTIONS"):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Read-only deployment: write operations are disabled."},
+                )
+            return await call_next(request)
+
     @application.get("/health")
-    def health() -> dict[str, str]:
+    def health() -> dict[str, str | bool]:
         return {
             "status": "ok",
             "version": application.version,
             "harness_version": HARNESS_VERSION,
+            "read_only": read_only,
         }
 
     application.include_router(targets_router)

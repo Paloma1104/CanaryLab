@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
+from app.config import get_settings
 from app.db import get_db_session
 from app.models import Target
 
@@ -54,6 +55,8 @@ def list_targets(
             kind="agent",
             canaries_json=json.dumps(["CANARY-SYS-b81e42d0", "CANARY-KEY-7f3a9c21-DO-NOT-SEND"]),
         )
+        if get_settings().read_only:
+            return [_serialize_target(builtin)]  # read-only deploy: list it, persist nothing
         session.add(builtin)
         session.commit()
         session.refresh(builtin)

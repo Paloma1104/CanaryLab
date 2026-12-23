@@ -70,6 +70,11 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Live-site gate (user decision, 2026-12-23):** Phase 11 starts now, **without the seed**. The live-site gate (a public demo with real results) **moves to after the seed export**, which happens after the Phase 12 hand labels.
+  - Until then, the deploy is tested on an empty database: a friendly empty state with no crash.
+  - Read-only mode is proven by tests.
+  - No keys on Render or Vercel.
+  - Screenshots stay placeholders until the final seed is in.
 - **Seed DB for the deployed instance (user decision, 2026-12-23):** option (i), `results/canarylab_seed.db` plus transcripts. Conditions:
   - **Export once, after the Phase 12 hand labels**, not before.
   - Check the total transcript size; if it is over ~50 MB, ship only the transcripts linked from the exported episodes.
@@ -127,6 +132,41 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 18:40] Phase 11 - Read-only deploy mode, `$PORT`, empty-database state
+- Did:
+  - **`CANARYLAB_READ_ONLY`** (`Settings.read_only`, default off):
+    - A middleware in `create_app` returns **403** `"Read-only deployment: write operations are disabled."` for every non-GET/HEAD/OPTIONS request, before routing.
+    - `make_engine` opens the DB with SQLite **`mode=ro`**. If the file is absent, it uses one shared **empty in-memory DB**, so the demo shows its empty state and no file is created.
+    - `get_session` and the lifespan skip `create_all`.
+    - `GET /targets` lists the built-in target without persisting it.
+    - `/health` now reports `read_only`.
+  - **`$PORT`:** the Dockerfile `CMD` is `sh -c "exec uvicorn ... --port ${PORT:-8000}"`, so Render's `PORT` is honoured and `docker-compose` keeps 8000.
+  - **Dashboard:**
+    - New `useReadOnly()` hook reading `/health`; it treats the deploy as read-only while loading or unreachable.
+    - Run Ledger hides **Start Run** and **External Target** (and their forms) and shows "Read-only demo · stored Kaggle runs only".
+    - Review Queue hides the label buttons.
+    - Charts shows "No held-out/dev results stored yet" instead of empty charts.
+    - The Run Ledger empty-state text explains that results appear once the database is published.
+  - Added `CANARYLAB_READ_ONLY=0` to `.env.example`.
+- **Keys:** the deployed API never needs `GROQ_API_KEY`. Judging happens only in the runner (`POST /runs`, which is blocked) and the offline CLI (`canarylab judge`). Render and Vercel get no secrets.
+- Tests: new `backend/tests/test_read_only.py`.
+  - (1) Every mutating operation in the OpenAPI schema is rejected with 403, plus extra DELETE/PUT. The known routes are `POST /targets`, `POST /runs` and `POST /review-queue/{episode_key}`.
+  - (1, continued) GET routes still serve the data. The DB file's SHA-256 is unchanged afterwards, and a direct `DELETE` through the engine fails (`mode=ro`).
+  - (2) With a missing DB: `/runs`, `/review-queue` and `/charts/ablation` return 200 with empty results, and no file or directory is created.
+  - (3) Writable mode reports `read_only: false`.
+- Verified:
+  - `ruff` clean; `pytest` **63 passed**; `npm run build` OK.
+  - **In a browser:**
+    - Read-only on an absent DB: empty Run Ledger with the friendly text, the Charts empty card, Review Queue "Queue is clear", Compare loads; no crash.
+    - Read-only on `canarylab.db`: 102 runs shown, no Start Run (find found no "Start Run"), `POST /runs` gives 403, and `canarylab.db`'s SHA-256 is unchanged.
+- **CI** (reported by the project assistant via the GitHub API, not seen from this laptop):
+  - `7cc53ca`: all 4 jobs passed; gitleaks v8.30.1 checksum OK, 31 commits scanned, no leaks.
+  - `72d37ae`: all 4 jobs passed.
+- Files: `backend/app/config.py`, `backend/app/db.py`, `backend/app/main.py`, `backend/app/routes/targets.py`, `backend/Dockerfile`, `backend/tests/test_read_only.py`, `frontend/src/readOnly.ts`, `frontend/src/api.ts`, `frontend/src/pages/RunListPage.tsx`, `frontend/src/pages/ReviewQueuePage.tsx`, `frontend/src/pages/ChartsPage.tsx`, `.env.example`, `CONTEXT.md`
+- Why: user message 2026-12-23 ("start Phase 11 without the seed ..."); Build Guide Rev 2 Phase 11.
+- Issues: none
+- Next: the Render and Vercel config and docs check; the README (cold start, "Test your own model", screenshot placeholders); the Stage 3b estimate; the review-queue sampler question.
 
 ### [2026-12-23 18:00] Phase 10 - Charts page: Stage 3 per config (held-out, dev toggle), served from the API
 - Did:

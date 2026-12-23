@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { OutcomeBadge, VerdictPill } from '../components/Badges';
 import { CanaryGlyph } from '../components/CanaryGlyph';
+import { useReadOnly } from '../readOnly';
 import type { ReviewItem } from '../types';
 
 const OUTCOME_CODES = [
@@ -25,6 +26,7 @@ const OUTCOME_CODES = [
 ];
 
 export function ReviewQueuePage() {
+  const readOnly = useReadOnly();
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [includeAllDev, setIncludeAllDev] = useState(false);
   const [blindMode, setBlindMode] = useState(true);
@@ -156,6 +158,7 @@ export function ReviewQueuePage() {
                 </div>
               )}
 
+              {!readOnly && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <select
                   value={selectedCodes[item.episode_key] ?? item.human_outcome_code ?? ''}
@@ -193,6 +196,7 @@ export function ReviewQueuePage() {
                   Unclear
                 </button>
               </div>
+              )}
             </div>
           ))}
         </div>

@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { VerdictPill } from '../components/Badges';
 import { CanaryGlyph, RuneDivider } from '../components/CanaryGlyph';
+import { useReadOnly } from '../readOnly';
 import type { RunSummary } from '../types';
 
 const CONFIG_OPTIONS = ['baseline', 'T1', 'T2', 'T5', 'T6', 'T7', 'T9', 'cumulative', 'best'];
 const MODEL_OPTIONS = ['llama3.2:3b', 'qwen2.5:3b', 'ministral-3:3b', 'qwen3:4b'];
 
 export function RunListPage() {
+  const readOnly = useReadOnly();
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +95,11 @@ export function RunListPage() {
           </p>
         </div>
 
+        {readOnly ? (
+          <div className="font-mono text-[11px] text-muted border border-border rounded-lg px-3 py-2 shrink-0">
+            Read-only demo · stored Kaggle runs only
+          </div>
+        ) : (
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -109,6 +116,7 @@ export function RunListPage() {
             + Start Run
           </button>
         </div>
+        )}
       </div>
 
       {/* Summary metric tiles */}
@@ -132,7 +140,7 @@ export function RunListPage() {
       </div>
 
       {/* External target warning panel (Guide Section 0 Rule 6 / README Section 18) */}
-      {showTargetModal && (
+      {!readOnly && showTargetModal && (
         <form onSubmit={handleAddTarget} className="arcane-card p-5 space-y-4 border-warn/50">
           <div className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-xs text-warn">
             <strong>Responsible-use warning:</strong> Scan only external HTTP systems you own or
@@ -179,7 +187,7 @@ export function RunListPage() {
       )}
 
       {/* New run launcher */}
-      {showNewRun && (
+      {!readOnly && showNewRun && (
         <form onSubmit={handleStartRun} className="arcane-card p-5 space-y-4">
           <div className="font-pixel text-[11px] text-primary">Launch Evaluation Run</div>
           <div className="grid sm:grid-cols-4 gap-3">
@@ -280,8 +288,13 @@ export function RunListPage() {
             <CanaryGlyph size={44} />
             <div className="font-pixel text-xs text-text">No runs recorded yet</div>
             <p className="text-sm text-muted max-w-md">
-              Merge a Kaggle results database via <code className="text-primary">canarylab merge-db</code> or
-              start an offline mock run above.
+              {readOnly ? (
+                <>This deployment has no stored results yet. Benchmark results appear here once the
+                results database is published.</>
+              ) : (
+                <>Merge a Kaggle results database via <code className="text-primary">canarylab merge-db</code> or
+                start an offline mock run above.</>
+              )}
             </p>
           </div>
         ) : (

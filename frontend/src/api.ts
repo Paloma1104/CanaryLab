@@ -21,7 +21,15 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return (await resp.json()) as T;
 }
 
+export interface HealthInfo {
+  status: string;
+  version: string;
+  harness_version: string;
+  read_only: boolean;
+}
+
 export const api = {
+  getHealth: () => requestJson<HealthInfo>('/health'),
   getRuns: () => requestJson<RunSummary[]>('/runs'),
   getAblationCharts: (split: 'held-out' | 'dev') =>
     requestJson<AblationChartData>(`/charts/ablation?split=${encodeURIComponent(split)}`),
