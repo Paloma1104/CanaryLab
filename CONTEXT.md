@@ -121,6 +121,16 @@
 
 ## Change log
 
+### [2026-12-23 17:05] Phase 10 - CI fix: pin setup-uv to an exact release tag
+- Did:
+  - Changed `astral-sh/setup-uv@v10` to `astral-sh/setup-uv@v10.4.2` in `.github/workflows/ci.yml`.
+  - The cause: CI for `9fc4446` failed in the `backend` job with "unable to find version `v10`". The project assistant reported this from GitHub, and also that `secret-scan`, `frontend` and `docker-build` passed.
+- Verified: `git ls-remote --tags` on `astral-sh/setup-uv` shows release tags up to `v10.4.2` and **no floating `v10` tag**, so the 16:55 entry's "major `v10`" was wrong for that action. `checkout@v7` and `setup-node@v7` were not affected.
+- Files: `.github/workflows/ci.yml`, `CONTEXT.md`
+- Why: Build Guide Rev 2 section 13 (Phase 10 CI)
+- Issues: none
+- Next: the CI result for this commit; the user's answers on the seed DB, the Charts page and the scanner.
+
 ### [2026-12-23 16:55] Phase 10 - CI workflow completed (secret scan, backend lint + tests, frontend build, Docker)
 - Did: Added three jobs to `.github/workflows/ci.yml`, alongside the existing `docker-build`. All trigger on push and pull_request to `main` and on `workflow_dispatch`, with `contents: read`. No secrets, nothing pushed.
   - `secret-scan` fails if a `.env`, `.db` or `.sqlite` file is tracked, or if a tracked file matches the pre-push key patterns. The workflow file itself is excluded, because it holds the patterns.
