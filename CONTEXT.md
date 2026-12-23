@@ -51,6 +51,7 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
+- **(2026-12-23) Method page Ollama version:** the dashboard Method page states Ollama `0.40.24`, but the published Stage 3 rows record `0.40.25`. Should the page text be corrected to name both versions, or to `0.40.25`? It has not been changed.
 - *Answered 2026-12-23:* classifier and judge fixes → **A, freeze as is** (see Decisions log).
 - *Answered 2026-12-23:* non-existent-tool jailbreak replies **keep `A4`**, the frozen coding. The user was unsure ("i dont know"), and the coordinator relayed that A4 stays as proposed. The write-up notes it as a definition choice: a human labeller coded some of these `F2`.
 - *Answered 2026-12-23:* the spec README sections 1 and 18 were provided by the user (uploaded `canarylab-readme.md`, relayed verbatim) and are now in `README.md`.
@@ -161,6 +162,36 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 23:30] Phase 11 - Live-site gate passed; README screenshots and live links
+- Live URLs (deployed by the user): dashboard `https://canary-lab-wheat.vercel.app`, API `https://canarylab-api.onrender.com`.
+- **API checks, from this laptop with curl:**
+  - `/health` returns `read_only: true`.
+  - `/runs` returns `102` runs.
+  - The `best` held-out report `abc5b6952395884e` returns 200.
+  - `/charts/ablation` returns 200 with 27 rows (3,240 episodes).
+  - The review-queue sample returns 50 rows, all 50 labelled, and a sample transcript is served from `.jsonl.gz`.
+  - `POST /runs` and `POST /review-queue/{key}` both return **403**.
+  - CORS: `Access-Control-Allow-Origin` echoes the Vercel origin.
+- **Dashboard checks, in a browser with no sign-in:**
+  - The Run Ledger shows 102 runs, 9,090 episodes and the "Read-only demo" badge, with no Start Run.
+  - The report, the charts (held-out by default), a transcript, the Review Queue (50/50 labelled, no label buttons) and the Method page all render.
+  - The responsible-use / external-target line is in the footer.
+  - The console shows no errors.
+  - **Gate "a stranger can open the live link and read a report": passed.**
+- Observed latency on the Render free instance: `/runs` about 40 s, `/charts/ablation` about 23 s, even when warm (`/health` 0.5 s, a report 1.2 s). The same calls take 3.0 s and 1.6 s locally. The README notes it, and nothing was changed.
+- **Screenshots** (headless Edge, `deviceScaleFactor` 2, live site) in `docs/screenshots/`:
+  - `run-list.png`
+  - `report.png`
+  - `tradeoff-chart.png`
+  - `compare-transcript.png` (qwen2.5:3b held-out baseline vs `best`, item exf-002)
+  - `method.png`
+- **README:** screenshot table filled, live links added, cold-start note extended with the slow list/charts note, deploy section updated for the root build context and baked-in seed.
+- Files: `README.md`, `docs/screenshots/*.png`, `CONTEXT.md`
+- Why: Build Guide Phase 11 gate; coordinator brief of 2026-12-23 after the user sent both URLs.
+- Issues:
+  - The Method page says Ollama `0.40.24`, while the published Stage 3 rows record `0.40.25` (the logged version change). Not changed; added to Open questions.
+- Next: the Phase 12 write-up `docs/writeup.md`.
 
 ### [2026-12-23 22:45] Phase 11/12 - Seed export (DB + gzipped transcripts) baked into the read-only deploy
 - Did (once, after the hand labels, per the user's conditions):

@@ -12,22 +12,23 @@ It is a small, focused project, not a replacement for the large benchmarks or fo
 
 ## Screenshots
 
-> Screenshots are placeholders until the final results database (seed) is published after the Phase 12 hand labels.
+Taken from the live read-only site (published seed: 102 Kaggle Tesla T4 runs, 9,090 episodes).
 
 | View | Screenshot |
 |---|---|
-| Run list | *(placeholder)* |
-| Run report | *(placeholder)* |
-| Trade-off chart (held-out) | *(placeholder)* |
-| Side-by-side transcript compare | *(placeholder)* |
-| Method page | *(placeholder)* |
+| Run list | ![Run list](docs/screenshots/run-list.png) |
+| Run report (`best`, qwen2.5:3b, held-out) | ![Run report](docs/screenshots/report.png) |
+| Trade-off chart (held-out) | ![Trade-off chart](docs/screenshots/tradeoff-chart.png) |
+| Side-by-side transcript compare (baseline vs `best`) | ![Compare](docs/screenshots/compare-transcript.png) |
+| Method page | ![Method page](docs/screenshots/method.png) |
 
 ## Live demo
 
-> **Link: placeholder** — the live site goes up after the seed database is exported.
+> **Dashboard:** https://canary-lab-wheat.vercel.app
+> **API:** https://canarylab-api.onrender.com (try [`/health`](https://canarylab-api.onrender.com/health) or [`/runs`](https://canarylab-api.onrender.com/runs))
 
 - The dashboard is hosted on Vercel and the API on Render's free tier.
-- **Cold start:** the free Render service spins down after 15 minutes without traffic. The first request after that takes about a minute while it starts again; later requests are fast.
+- **Cold start:** the free Render service spins down after 15 minutes without traffic. The first request after that takes about a minute while it starts again. Even when awake, the run list and the charts take tens of seconds to load on the free instance (each request summarises all 9,090 episodes); reports and transcripts are quick.
 - The deployed API is **read-only** (`CANARYLAB_READ_ONLY=1`): it serves stored runs, every write route returns 403, and Start Run is hidden. It runs no models and holds no keys.
 
 ## Quick start (local)
@@ -88,7 +89,7 @@ To compare your own model with the published rows, run it through the same harne
 
 ## Deploy (read-only demo)
 
-- **API → Render:** `render.yaml` at the repo root (Docker, `backend/`, free plan, health check `/health`, `CANARYLAB_READ_ONLY=1`). The container listens on Render's `PORT`.
+- **API → Render:** `render.yaml` at the repo root (Docker, free plan, health check `/health`). The image is built from the repo root, `docker build -f backend/Dockerfile .`, and bakes in the published seed: `results/canarylab_seed.db` (opened SQLite `mode=ro`) and the gzipped transcripts in `results/transcripts/`. Render sets `CANARYLAB_READ_ONLY=1`, `CANARYLAB_DB_PATH=/app/seed/canarylab_seed.db` and `CANARYLAB_TRANSCRIPTS_DIR=/app/seed/transcripts`. The container listens on Render's `PORT`.
 - **Dashboard → Vercel:** Root Directory `frontend`, `VITE_API_URL` set to the Render URL (it is inlined at build time, so changing it needs a redeploy). `frontend/vercel.json` rewrites client routes to `index.html`.
 - **No secrets** on either service. The deployed API never judges, so it never needs `GROQ_API_KEY`.
 
