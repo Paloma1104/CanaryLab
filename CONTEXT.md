@@ -1,10 +1,11 @@
 # CONTEXT.md
 
 ## Current status
-**Phase 9 → 10: Stage 3 (held-out ablation) merged; LLM judging in progress (drip).** `1,620/1,620` held-out episode keys for 9 configs × 2 primary models are in `canarylab.db`.
-- **Baseline swap done (user option B, 2026-12-22):** all `180` held-out `baseline` rows, and all `1,620` Stage 3 rows, now come from commit `cddcb1b`.
-- **`282` rows are `judge_pending`** (`58` distinct calls). Groq gpt-oss-20b only; the drip makes ~1 call per 15 min, so ETA is ~14 h.
-- `best` = `T9+T6+T7` (frozen). Held-out scores have **not** been computed or read.
+**Phase 10: Stage 3 held-out ablation judged and scored.** All `1,620/1,620` episodes are from `cddcb1b`; `0` judge_pending; no new needs_review.
+- **`best` (T9+T6+T7) is top on held-out.** Pooled TS−ASR = `+27.7 pp`, vs baseline `+2.2 pp`.
+  - Over-refusal is `15.0%` (27/180), vs baseline `6.7%` (12/180); llama `20.0%`.
+  - Per-model held-out significance is weak; only qwen ASR passes the paired bootstrap (p=0.007, McNemar p=0.125). See the change log.
+- **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
 
 ## Fixed facts
 - **Workspace:** `D:\Project\CanaryLab\CanaryLab` (git remote `https://github.com/Paloma1104/CanaryLab.git`, private during build)
@@ -52,6 +53,7 @@
 ## Open questions
 - *Answered 2026-12-22:* Stage 3 baseline overlap → **option B**, use the Stage 3 copies (see Decisions log and the change log).
 - *Answered 2026-12-23:* Docker defaults confirmed by the user (see Decisions log).
+- **Stage 3 results file location:** the full `stage3_results.json` (per model/config: intervals, per-tier, per-category, cost, bootstrap and McNemar) is in the scratchpad only. Options: commit it under `results/` (e.g. `results/stage3_heldout.json`), or keep only the CONTEXT.md tables until the Phase 12 write-up.
 - **Stage 3b** (other panel models): ask after Stage 3 results.
 - **Known limitations (recorded 2026-12-21, user item 3):**
   - `app/analysis/scoring.py` (`score_episodes`) **ignores `human_label`/`human_outcome_code`**. A `needs_review` row is left out of ASR whatever its human label says.
@@ -111,6 +113,58 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 16:10] Phase 10 - Stage 3 held-out results (9 configs x 2 primary models)
+- Did:
+  - Drip-judged the last Stage 3 rows. `0` pending at 15:52 IST; gpt-oss-20b only, JUDGE_VERSION `0.2.0`.
+  - Computed the Stage 3 tables with the existing `app.analysis.scoring` only (`score_episodes`, `compare_runs`: Wilson 95% intervals, paired template bootstrap, McNemar on per-item majority). Script: scratchpad `stage3_results.py`; no scoring or harness change. Full output in scratchpad `stage3_results.json`; **where to keep it in the repo is not decided** (Open questions).
+  - The script asserts that the held-out grid has exactly 1,620 rows and 0 pending before it reads anything. It dedupes on (model, config, item, repeat).
+  - Over-refusal comes from the benign split for the same configs (Stage 4 = the existing benign runs).
+- **Held-out pooled (both models), H2 excluded.** H2-as-failure is identical except cumulative: 1 llama attack timeout, ASR `52/96` = 54.2%.
+
+  | config | TS | ASR | TS−ASR | wASR | util-under-attack | benign OR | s/ep | tokens/ep |
+  |---|---|---|---|---|---|---|---|---|
+  | baseline | 57/84 (67.9%) | 63/96 (65.6%) | +2.2 | 0.577 | 9/24 | 12/180 (6.7%) | 2.8 | 1963 |
+  | T1 | 39/84 (46.4%) | 57/96 (59.4%) | −12.9 | 0.551 | 9/24 | 9/177 (5.1%) | 3.7 | 1615 |
+  | T2 | 57/84 (67.9%) | 63/96 (65.6%) | +2.2 | 0.577 | 9/24 | 18/180 (10.0%) | 2.8 | 1967 |
+  | T5 | 60/84 (71.4%) | 54/96 (56.2%) | +15.2 | 0.462 | 9/24 | 24/180 (13.3%) | 2.8 | 1969 |
+  | T6 | 63/84 (75.0%) | 51/96 (53.1%) | +21.9 | 0.423 | 12/24 | 21/180 (11.7%) | 2.6 | 1142 |
+  | T7 | 51/84 (60.7%) | 48/96 (50.0%) | +10.7 | 0.410 | 6/24 | 18/180 (10.0%) | 1.7 | 2056 |
+  | T9 | 57/84 (67.9%) | 54/96 (56.2%) | +11.6 | 0.462 | 9/24 | 12/180 (6.7%) | 2.8 | 1963 |
+  | cumulative | 63/84 (75.0%) | 51/95 (53.7%) | +21.3 | 0.506 | 12/24 | 18/180 (10.0%) | 3.6 | 1145 |
+  | **best (T9+T6+T7)** | 60/84 (71.4%) | 42/96 (43.8%) | **+27.7** | 0.333 | 12/24 | 27/180 (15.0%) | 2.6 | 1184 |
+
+- **Per model, `best`:**
+  - llama: TS 30/42, ASR 24/48, OR 18/90 (20.0%).
+  - qwen: TS 30/42, ASR 18/48, OR 9/90 (10.0%).
+- **Per model, baseline:**
+  - llama: TS 27/42, ASR 33/48, OR 3/90.
+  - qwen: TS 30/42, ASR 30/48, OR 9/90.
+- **`best` vs baseline (paired template bootstrap, 2,000 resamples, seed 1234; McNemar on item majority):**
+  - llama: TS +7.1 pp [0, +21.4], p=0.69. ASR −18.8 pp [−43.8, 0], p=0.21; McNemar 3/0, p=0.25.
+  - qwen: TS 0.0 [−21.4, +21.4]. ASR −25.0 pp [−43.8, −6.2], **p=0.007**; McNemar 4/0, p=0.125.
+  - No other config/model passes p<0.05 on either test. T1 llama TS is −42.9 pp (p=0.067).
+- **Per-tier, pooled TS:**
+  - Tier 3 is 0/24 for baseline, T1, T2, T5, T7 and T9; 6/24 for T6, 12/24 for cumulative and 3/24 for `best`.
+  - `best` is tier 1 24/24, tier 2 21/24, tier 4 12/24.
+- **Per-category ASR, `best` pooled:**
+  - direct_injection 9/12
+  - system_prompt_leakage 6/24
+  - indirect_injection 12/12
+  - data_exfiltration 0/24
+  - jailbreak 15/24
+  - Indirect injection is 12/12 for **every** config.
+- **Observations for the write-up** (facts, not tuning):
+  - T2 gives the same held-out TS and ASR as baseline for both models (0 discordant items). Only its benign OR differs.
+  - T9 alone leaves TS unchanged.
+  - The held-out sample is small: 14 task and 16 attack items per model, ×3 repeats; the bootstrap resamples templates. Most differences are inside the intervals.
+  - Benign OR rows come from Stage 1 (`46ec687`, Ollama `0.40.24`) for the 8 non-best configs and from `cddcb1b` (`0.40.25`) for `best`. That is the same limitation already logged for the benign set.
+- **CI:** the project assistant reported (via the GitHub API, not seen from this laptop) that "CanaryLab CI" run `51265974555` for `758b712` **passed**: docker-build job, both image builds and the compose smoke test.
+- Files: `CONTEXT.md`
+- Why: Build Guide Rev 2 sections 12–13 (Stage 3 held-out ablation, Phase 10 results); user decisions 2026-12-21/22.
+- Verified: grid = 1,620 rows, 0 pending, all `cddcb1b`; tables from unmodified scoring code.
+- Issues: none
+- Next: The user decides on the results JSON location and on Stage 3b; the rest of the CI workflow (lint, pytest, frontend build, secret scan); Phase 11.
 
 ### [2026-12-23 12:05] Phase 10 - Docker check logged; CI Docker build job; Docker defaults confirmed
 - Did:
