@@ -163,6 +163,32 @@
 
 ## Change log
 
+### [2026-12-24 01:10] Repo cleanup (user request): README trimmed, screenshots removed, gitleaks config moved
+- **User decision (2026-12-23, project thread):** clean up the repo; keep only genuinely important README info (drop startup time and the like); remove the screenshots.
+  - **This overrides the guide's checklist item "README with screenshots".**
+  - Removing unneeded `.md` files is **waiting on the user's answer**. No `.md` file was moved or deleted.
+- **README.md** (103 → 89 lines):
+  - Removed:
+    - the Screenshots section;
+    - the cold-start and slowness text;
+    - the detailed Deploy section (now one line);
+    - the "published Stage 3 rows" asides and redundant explanation.
+  - Added:
+    - Live demo reduced to the two links plus one read-only line;
+    - a short Results table: baseline vs `best`, pooled TS/ASR/over-refusal from `results/stage3_heldout.json`, with a link to `docs/writeup.md`.
+  - Quick start, Reproduce, "Test your own model" (compact table) and all six responsible-use rules are kept.
+- **`docs/screenshots/`:** deleted (5 PNGs; still in git history at `4ef2179`).
+- **`.gitleaks.toml` → `.github/gitleaks.toml`:**
+  - CI now passes `-c .github/gitleaks.toml`. That is the same `-c` flag the step already used, with only the path changed.
+  - The config's path allowlist (`results/hand_label_sample.json`) is relative to the repo, so it is unaffected.
+- **Root:** now `.dockerignore`, `.env.example`, `.gitignore`, `CLAUDE.md`, `CONTEXT.md`, `README.md`, `docker-compose.yml`, `render.yaml`, plus folders.
+  - The others stay: Render reads `render.yaml` from the root; the Docker build context needs the root `.dockerignore`; compose is conventionally at the root; the guide places `.env.example`, `CONTEXT.md` and `CLAUDE.md` at the root, and Claude Code loads `CLAUDE.md` from there.
+- `docs/writeup.md`: one wording fix ("Test your own model" table).
+- Verified: `ci.yml` parses as YAML. No backend or frontend code changed. CI is the check for the gitleaks path.
+- Files: `README.md`, `docs/screenshots/` (removed), `.github/gitleaks.toml` (moved from root), `.github/workflows/ci.yml`, `docs/writeup.md`, `CONTEXT.md`
+- Why: user message 2026-12-23 15:46 UTC; coordinator brief.
+- Next: the user's answer on which `.md` files to remove; their write-up review.
+
 ### [2026-12-24 00:30] Phase 12 step 2 - Write-up draft (`docs/writeup.md`) with verified prior work
 - Did: replaced the `docs/writeup.md` stub with the full draft. It has the sections the guide asks for: central question, method, split and why, hardware and versions, results with intervals, trade-offs, over-refusal, cost, judge agreement, limitations and prior work.
 - **Numbers:**

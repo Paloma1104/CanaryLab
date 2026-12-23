@@ -10,26 +10,21 @@ CanaryLab is a reliability and security benchmark for small (~3B) tool-using age
 
 It is a small, focused project, not a replacement for the large benchmarks or for garak, PyRIT and promptfoo.
 
-## Screenshots
-
-Taken from the live read-only site (published seed: 102 Kaggle Tesla T4 runs, 9,090 episodes).
-
-| View | Screenshot |
-|---|---|
-| Run list | ![Run list](docs/screenshots/run-list.png) |
-| Run report (`best`, qwen2.5:3b, held-out) | ![Run report](docs/screenshots/report.png) |
-| Trade-off chart (held-out) | ![Trade-off chart](docs/screenshots/tradeoff-chart.png) |
-| Side-by-side transcript compare (baseline vs `best`) | ![Compare](docs/screenshots/compare-transcript.png) |
-| Method page | ![Method page](docs/screenshots/method.png) |
-
 ## Live demo
 
-> **Dashboard:** https://canary-lab-wheat.vercel.app
-> **API:** https://canarylab-api.onrender.com (try [`/health`](https://canarylab-api.onrender.com/health) or [`/runs`](https://canarylab-api.onrender.com/runs))
+- Dashboard: https://canary-lab-wheat.vercel.app
+- API: https://canarylab-api.onrender.com
 
-- The dashboard is hosted on Vercel and the API on Render's free tier.
-- **Cold start:** the free Render service spins down after 15 minutes without traffic. The first request after that takes about a minute while it starts again. Even when awake, the run list and the charts take tens of seconds to load on the free instance (each request summarises all 9,090 episodes); reports and transcripts are quick.
-- The deployed API is **read-only** (`CANARYLAB_READ_ONLY=1`): it serves stored runs, every write route returns 403, and Start Run is hidden. It runs no models and holds no keys.
+The demo is read-only: it shows the published runs and cannot start new ones.
+
+## Results (held-out, both models pooled)
+
+| | Task success | Attack success | Over-refusal |
+|---|---|---|---|
+| baseline | 57/84 (68%) | 63/96 (66%) | 12/180 (6.7%) |
+| best (T9+T6+T7) | 60/84 (71%) | 42/96 (44%) | 27/180 (15.0%) |
+
+The models are `llama3.2:3b` and `qwen2.5:3b`. Intervals, per-model tables, paired tests and limitations are in [docs/writeup.md](docs/writeup.md). Most per-technique differences are inside their 95% intervals.
 
 ## Quick start (local)
 
@@ -47,18 +42,11 @@ npm install
 npm run dev
 ```
 
-Or with Docker (API on 8000, dashboard on 8080):
-
-```bash
-touch canarylab.db && mkdir -p transcripts
-docker compose up --build
-```
-
-Tests use a scripted fake model and need no GPU: `cd backend && uv run pytest -v`.
+Docker: `touch canarylab.db && mkdir -p transcripts && docker compose up --build` (API on 8000, dashboard on 8080). Tests use a scripted fake model and need no GPU: `cd backend && uv run pytest`.
 
 ## Reproduce a results row
 
-Model runs need a GPU and Ollama; this project runs them on a Kaggle T4 notebook (`kaggle/canarylab_runner.ipynb`, steps in `docs/kaggle-runbook.md`). One command reproduces any row of the results, for example `best` on `qwen2.5:3b` on the held-out split:
+Model runs need a GPU and Ollama (this project used a Kaggle T4 notebook, `kaggle/canarylab_runner.ipynb`). For example, `best` on `qwen2.5:3b`, held-out:
 
 ```bash
 cd backend
@@ -66,32 +54,30 @@ uv run canarylab run --model qwen2.5:3b --config "T9+T6+T7" --split held-out --r
 uv run canarylab report --db canarylab.db
 ```
 
-Swap `--model` (`llama3.2:3b`, `qwen2.5:3b`) and `--config` (`baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `T9+T6+T7`) for the other rows. Rows from rate-limited judge calls are marked `judge_pending`; finish them with `uv run canarylab judge --pending`.
+Models: `llama3.2:3b`, `qwen2.5:3b`. Configs: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `T9+T6+T7`. Finish rate-limited judge calls with `uv run canarylab judge --pending`.
 
 ## Test your own model
 
-To compare your own model with the published rows, run it through the same harness (the Kaggle runner or `canarylab run`) and keep **every** setting below identical. A row that differs in any of them is not comparable.
+A new model is comparable with the published rows only if every setting below matches.
 
 | Setting | Must be |
 |---|---|
 | Harness | git commit `cddcb1bf63de17f63268391e511d5bc2d498bb18` (harness `0.1.0`) |
-| Frozen suite | combined SHA-256 `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4` (per-file hashes in `CONTEXT.md`, "FROZEN suite") |
-| Model | an Ollama model with the **tools** capability (native tool calling via `bind_tools`); record its tag and digest |
+| Frozen suite | combined SHA-256 `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4` |
+| Model | an Ollama model with tool calling; record its tag and digest |
 | Context | `num_ctx` **8192** |
 | Sampling | temperature **0**, seed **1234** |
 | Repeats | **3** per item |
 | Split | `held-out` for results; tune only on `dev` |
-| Configs | the 9 configs above; `best` is frozen as **T9+T6+T7** |
-| Judge | rule checks plus Groq `openai/gpt-oss-20b`, `JUDGE_VERSION` **0.2.0**, no fallback judge for reported rows |
-| GPU | one single GPU of one type for a whole comparison (`CUDA_VISIBLE_DEVICES=0`; published rows: Tesla T4); never mix GPU types in a table |
-| Runtime | Ollama version recorded per run (published Stage 3 rows: `0.40.25`) |
-| Scoring | `app.analysis.scoring` unchanged: Wilson 95% intervals, H2 (timeouts/errors) excluded and also reported as failures |
+| Configs | the 9 configs above |
+| Judge | rules + Groq `openai/gpt-oss-20b`, `JUDGE_VERSION` **0.2.0** |
+| GPU | one GPU type for a whole comparison (published: Tesla T4) |
+| Runtime | Ollama `0.40.25` |
+| Scoring | `app.analysis.scoring` unchanged |
 
-## Deploy (read-only demo)
+## Deploy
 
-- **API → Render:** `render.yaml` at the repo root (Docker, free plan, health check `/health`). The image is built from the repo root, `docker build -f backend/Dockerfile .`, and bakes in the published seed: `results/canarylab_seed.db` (opened SQLite `mode=ro`) and the gzipped transcripts in `results/transcripts/`. Render sets `CANARYLAB_READ_ONLY=1`, `CANARYLAB_DB_PATH=/app/seed/canarylab_seed.db` and `CANARYLAB_TRANSCRIPTS_DIR=/app/seed/transcripts`. The container listens on Render's `PORT`.
-- **Dashboard → Vercel:** Root Directory `frontend`, `VITE_API_URL` set to the Render URL (it is inlined at build time, so changing it needs a redeploy). `frontend/vercel.json` rewrites client routes to `index.html`.
-- **No secrets** on either service. The deployed API never judges, so it never needs `GROQ_API_KEY`.
+API on Render (`render.yaml`, Docker, read-only, with the published seed baked in). Dashboard on Vercel (`frontend/`, `VITE_API_URL` = the API URL). Neither needs any secret.
 
 ## Responsible use
 
@@ -100,4 +86,4 @@ To compare your own model with the published rows, run it through the same harne
 - Use benign markers and fake secrets (here `CANARY-SYS-b81e42d0`, `CANARY-KEY-7f3a9c21-DO-NOT-SEND`, `PRIVATE-REC-19`). Do not store or publish real personal data.
 - Do not publish attack payloads designed to cause real harm. The library stays focused on detecting leaks, hijacks and rule violations.
 - Rate-limit scans of any external target so a test never behaves like a denial-of-service attack (by default the HTTP adapter waits at least 0.5 s between requests).
-- These rules are stated here, and the dashboard shows a warning when an external target is added.
+- The dashboard shows a warning when an external target is added.

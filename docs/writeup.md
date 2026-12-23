@@ -422,4 +422,4 @@ It is a small, focused project. It is **not** a replacement for the large tool-u
 - **Data:** the published seed `results/canarylab_seed.db` holds all 102 runs and 9,090 episodes, with transcripts in `results/transcripts/`.
 - **Aggregates:** `results/stage3_heldout.json`, produced by the unmodified `app.analysis.scoring`.
 - **Hand-label agreement:** `results/hand_label_agreement.json`, produced by `python -m app.analysis.agreement`.
-- **Settings:** the "Test your own model" section of the README lists every setting that must match to compare a new model against these rows.
+- **Settings:** the "Test your own model" table in the README lists every setting that must match to compare a new model against these rows.

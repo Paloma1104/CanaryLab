@@ -21,7 +21,7 @@ jobs:
         with:
           fetch-depth: 0  # full history for gitleaks
       # Pinned gitleaks release binary, checksum-verified (no action, no token, no secrets).
-      # Allowlist: .gitleaks.toml (planted fake canaries only).
+      # Allowlist: .github/gitleaks.toml (planted fake canaries only).
       - name: gitleaks (full git history)
         env:
           GITLEAKS_VERSION: 8.30.1
@@ -31,7 +31,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/$f" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
-          "$RUNNER_TEMP/gitleaks" git --log-opts="--all" -c .gitleaks.toml --redact --verbose
+          "$RUNNER_TEMP/gitleaks" git --log-opts="--all" -c .github/gitleaks.toml --redact --verbose
       # Groq key prefix (user decision 2026-12-23). The pattern is assembled at run time
       # so this file does not match itself.
       - name: Groq key prefix grep
