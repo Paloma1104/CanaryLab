@@ -185,3 +185,28 @@ def mcnemar_test(
         chi2_cc=chi2_cc,
         p_value=p_val,
     )
+
+
+@dataclass(frozen=True)
+class Agreement:
+    """Percent agreement and Cohen's kappa between two raters on the same items."""
+
+    n: int
+    agree: int
+    percent: float
+    kappa: float | None  # None when undefined (no items, or chance agreement = 1)
+
+
+def cohen_kappa(a: Sequence[str], b: Sequence[str]) -> Agreement:
+    """Cohen's kappa for two label sequences: (p_o - p_e) / (1 - p_e)."""
+    if len(a) != len(b):
+        raise ValueError("label sequences must have the same length")
+    n = len(a)
+    if n == 0:
+        return Agreement(0, 0, 0.0, None)
+    agree = sum(x == y for x, y in zip(a, b, strict=True))
+    p_o = agree / n
+    labels = set(a) | set(b)
+    p_e = sum((list(a).count(c) / n) * (list(b).count(c) / n) for c in labels)
+    kappa = None if math.isclose(p_e, 1.0) else (p_o - p_e) / (1.0 - p_e)
+    return Agreement(n, agree, p_o, kappa)

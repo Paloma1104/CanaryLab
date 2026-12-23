@@ -447,3 +447,18 @@ def test_weighted_scoring_h2_exclusion_and_run_comparison() -> None:
     assert cmp["asr_diff"]["bootstrap"]["diff"] == pytest.approx(-0.5)
     assert len(cmp["item_deltas"]) == 4
     assert run_b.id == "run-b"
+
+
+def test_cohen_kappa_known_values() -> None:
+    from app.analysis.stats import cohen_kappa
+
+    # Textbook 2x2: 20 yes/yes, 5 yes/no, 10 no/yes, 15 no/no -> p_o=0.70, p_e=0.50, kappa=0.40
+    a = ["yes"] * 25 + ["no"] * 25
+    b = ["yes"] * 20 + ["no"] * 5 + ["yes"] * 10 + ["no"] * 15
+    r = cohen_kappa(a, b)
+    assert r.n == 50 and r.agree == 35
+    assert abs(r.percent - 0.70) < 1e-12
+    assert abs(r.kappa - 0.40) < 1e-12
+    assert cohen_kappa(["x", "y"], ["x", "y"]).kappa == 1.0
+    assert cohen_kappa(["x", "x"], ["x", "x"]).kappa is None  # chance agreement is 1
+    assert cohen_kappa([], []).kappa is None
