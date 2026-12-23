@@ -51,8 +51,7 @@
 
 ## Open questions
 - *Answered 2026-12-22:* Stage 3 baseline overlap → **option B**, use the Stage 3 copies (see Decisions log and the change log).
-- **Docker choices to confirm (Phase 10):** I used ordinary defaults that the guide does not fix: nginx `1.27-alpine` to serve the built dashboard, Node `22-alpine` for the build, web on port `8080`, API on `8000`, and uv pinned to `0.14.0` to match the lockfile tool. Change any of them if you prefer.
-- **Docker verification:** Docker `29.5.3` is installed, but the Docker Desktop engine was not running, so the images have not been built yet. Options: start Docker Desktop and build locally (a ~2 GB VM on the 8 GB laptop), or verify in CI.
+- *Answered 2026-12-23:* Docker defaults confirmed by the user (see Decisions log).
 - **Stage 3b** (other panel models): ask after Stage 3 results.
 - **Known limitations (recorded 2026-12-21, user item 3):**
   - `app/analysis/scoring.py` (`score_episodes`) **ignores `human_label`/`human_outcome_code`**. A `needs_review` row is left out of ASR whatever its human label says.
@@ -68,6 +67,11 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Docker defaults (user decision, 2026-12-23):** confirmed: nginx `1.27-alpine` serves the dashboard, Node `22` builds it, the dashboard is on port `8080` and the API on `8000`.
+  - **Phase 11 deploy note:** on Render, the API must listen on Render's `PORT` environment variable. The current `CMD` hard-codes `--port 8000`, so the deploy step has to adapt it.
+- **Bring-your-own-model (user decision, 2026-12-23):** not added now. The Phase 11 README gets a **"Test your own model"** section instead.
+- **Docker verification (user decision, 2026-12-23):** do both: log the cloud-sandbox check, and add a GitHub Actions Docker build job that uses the committed Dockerfiles exactly, pushes nothing and uses no secrets.
+- **Process (user, 2026-12-23):** only one session writes `CONTEXT.md` and pushes to `main`, and it pulls before writing.
 - **Stage 3 held-out baseline (user decision, 2026-12-22, decision card):** **Option B.** Use the Stage 3 copies of the `132` held-out `baseline` episodes that Stage 1 had already run, so all 9 configs share commit `cddcb1b` and Ollama `0.40.25`.
   - Made **before any held-out scores were read**.
   - Reason: `33/132` replies differed between commit `829d9bf` and commit `cddcb1b`, so the baseline should come from the same harness as the techniques.
@@ -107,6 +111,31 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 12:05] Phase 10 - Docker check logged; CI Docker build job; Docker defaults confirmed
+- Did:
+  - **Logged the Docker check.** At commit `d619b16` the images were **built and smoke-tested in a cloud sandbox, not on the user's laptop**, by the project assistant (the coordinator session).
+    - Reported results, with an empty `canarylab.db`: both images (`api`, `web`) built; `GET /health` 200 (`{"status":"ok","version":"0.1.0","harness_version":"0.1.0"}`); `GET /runs` 200; dashboard `/` 200; `/review` deep link 200 (nginx SPA fallback).
+    - Two sandbox-only changes, **not committed**: (1) uv `0.14.0` was installed with pip instead of `COPY --from=ghcr.io/astral-sh/uv:0.14.0`, because the sandbox blocks the ghcr blob host; (2) a sandbox proxy CA certificate was injected for pip and npm.
+    - The committed Dockerfiles are unchanged.
+  - **Replaced the placeholder `.github/workflows/ci.yml`** with a `docker-build` job:
+    - Runs on push and pull_request to `main`, and on `workflow_dispatch`.
+    - Uses `actions/checkout@v7` with `contents: read` only.
+    - Runs plain `docker build` of `./backend` and `./frontend` from the committed Dockerfiles.
+    - Smoke-tests with `docker compose up` (empty DB): `/health`, `/runs`, `/` and `/review`, then `compose down`.
+    - Pushes no images and uses no secrets.
+  - Moved the Docker-defaults question to the Decisions log.
+- **Docs checked (2026-12-23):** the GitHub releases pages give `actions/checkout` latest major `v7` (v7.0.1). Plain `docker build` is used rather than `docker/build-push-action` (`v7`), so no third-party build action is needed.
+- Files: `.github/workflows/ci.yml`, `CONTEXT.md`
+- Why: user message 2026-12-23 ("Both..."); Build Guide Rev 2 section 13 (Phase 10 Docker + CI).
+- Verified:
+  - `ci.yml` parses as YAML.
+  - The Actions run result for this commit is reported in the next entry. `gh` is not installed here, so I check it through the GitHub API or ask the user.
+- Issues: none
+- Next:
+  - Check the CI run.
+  - Next Phase 10 CI iteration: lint, pytest with the fake model, frontend build, secret scan.
+  - Compute the Stage 3 results once judging reaches 0 pending.
 
 ### [2026-12-23 11:40] Phase 10 - Docker: API and dashboard images + compose (not yet built)
 - Did: Wrote the following. No app, harness or frozen-suite file changed; the Stage 3 judge job kept running untouched.

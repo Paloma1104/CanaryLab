@@ -1,9 +1,49 @@
-# Placeholder CI workflow — completed in Phase 10
+# CanaryLab CI (Build Guide Rev 2, Phase 10).
+# This iteration: Docker build job only. Lint, pytest (fake model), frontend
+# build and secret scan jobs are added in the next Phase 10 iteration.
+# Pushes no images and uses no secrets.
 name: CanaryLab CI
+
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
-  placeholder:
+  docker-build:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "CI workflow will be configured in Phase 10"
+      - uses: actions/checkout@v7
+
+      # Build both images from the committed Dockerfiles exactly (BuildKit is the default builder).
+      - name: Build API image
+        run: docker build -t canarylab-api:ci ./backend
+
+      - name: Build dashboard image
+        run: docker build -t canarylab-web:ci ./frontend
+
+      # Smoke test with an empty DB: no Ollama, no model runs, no secrets.
+      - name: Smoke test with docker compose
+        run: |
+          touch canarylab.db
+          mkdir -p transcripts
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8000/health && break
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/health
+          curl -fsS -o /dev/null http://localhost:8000/runs
+          curl -fsS -o /dev/null http://localhost:8080/
+          curl -fsS -o /dev/null http://localhost:8080/review
+
+      - name: Show logs and stop
+        if: always()
+        run: |
+          docker compose logs || true
+          docker compose down -v || true
