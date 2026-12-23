@@ -105,6 +105,21 @@ jobs:
           curl -fsS -o /dev/null http://localhost:8080/
           curl -fsS -o /dev/null http://localhost:8080/review
 
+      # Render-like run: port from $PORT, read-only mode, no DB file (empty state). No secrets.
+      - name: Read-only run on $PORT (Render settings)
+        run: |
+          docker run -d --name ro -e PORT=10000 -e CANARYLAB_READ_ONLY=1 -p 10000:10000 canarylab-api:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:10000/health && break
+            sleep 2
+          done
+          curl -fsS http://localhost:10000/health | grep -q '"read_only":true'
+          test "$(curl -s http://localhost:10000/runs)" = "[]"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://localhost:10000/runs)
+          test "$code" = "403"
+          docker logs ro
+          docker rm -f ro
+
       - name: Show logs and stop
         if: always()
         run: |

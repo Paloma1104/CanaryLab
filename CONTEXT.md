@@ -51,6 +51,14 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
+- **README spec text (asked 2026-12-23):** the guide wants the "what this adds / what it is not" statement from the spec README section 1 and its responsible-use section (README 18). That spec README is not in the repo or on this laptop. `README.md` has a marked placeholder for section 1, and a responsible-use section written from the guide's safety rules, to be aligned with README 18. **Ask the user for the text.**
+- **Hand-label sample (asked 2026-12-23):** the guide says "hand-label 50 development episodes ... with the automatic label hidden" but not how the 50 are picked. The review queue has no sampler: "Show all dev episodes" lists all `3,738` dev episodes (`1,722` attack, `289` of them with an LLM verdict; `2,016` task). Options put to the user:
+  - A: stratified random, seed 1234, 25 attack + 25 task, even across the two primary models (only ~4 would carry an LLM verdict, too few for the judge's kappa);
+  - B: 25 attack episodes that have an LLM verdict + 25 others (task and rule-only attack), even across models, seed 1234;
+  - C: simple random 50 of all dev episodes, seed 1234.
+  - Also asked: does the existing label on `ea6846ab…` count as one of the 50?
+- **Stage 3b (asked again 2026-12-23):** the user asked for separate estimates for `ministral-3:3b` and `qwen3:4b` to decide; see the change log. Earlier decision (skip) stands until they answer.
+- **Render cache mounts (unverified):** Render documents that it builds with BuildKit, but not `RUN --mount=type=cache/bind`, which `backend/Dockerfile` uses. The first Render deploy is the check.
 - *Answered 2026-12-22:* Stage 3 baseline overlap → **option B**, use the Stage 3 copies (see Decisions log and the change log).
 - *Answered 2026-12-23:* Docker defaults confirmed by the user (see Decisions log).
 - *Answered 2026-12-23:* Stage 3 results are exported to `results/stage3_heldout.json` (the user chose "finish ... the results export").
@@ -132,6 +140,68 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 19:40] Phase 11 - Render/Vercel config, README, demo script, Stage 3b estimate
+- Did:
+  - **`render.yaml`** (repo root): one Docker web service `canarylab-api`, `plan: free`, `rootDir: backend`, `healthCheckPath: /health`, env `CANARYLAB_READ_ONLY=1` and `CANARYLAB_DB_PATH=/data/canarylab.db`. The file is absent until the seed export, so the API serves the empty state. No secrets.
+  - **`frontend/vercel.json`:** the SPA rewrite from Vercel's Vite docs. Root Directory `frontend` and `VITE_API_URL` are set in the Vercel dashboard.
+  - **CI:** the `docker-build` job also runs the API image as Render would (`PORT=10000`, `CANARYLAB_READ_ONLY=1`, no DB) and checks that `/health` says `read_only: true`, `/runs` is `[]` and `POST /runs` is `403`.
+  - **`README.md`** rewritten for Phase 11:
+    - a placeholder for the spec "what this adds / what it is not" statement (text not available; Open questions);
+    - screenshot and live-link placeholders;
+    - the cold-start line;
+    - local quick start and Docker;
+    - the one-command reproduction;
+    - **"Test your own model"** with the settings that must match: commit `cddcb1b`, the suite hash, tools capability, `num_ctx` 8192, temperature 0, seed 1234, 3 repeats, the judge `gpt-oss-20b` with `JUDGE_VERSION` 0.2.0, one GPU type, Ollama version, scoring;
+    - the read-only deploy;
+    - responsible use.
+  - **`docs/demo-script.md`:** the guide's 2-minute shot list.
+- **Docs checked** (official pages, 2026-12-23, read by a web-fetch subagent):
+  - Render free web service (render.com/docs/free):
+    - spins down after 15 min without inbound traffic, and spin-up takes about a minute;
+    - 750 free instance hours per workspace per month;
+    - **no persistent disk**, and the filesystem is ephemeral;
+    - may be restarted at any time.
+  - Render (render.com/docs/web-services):
+    - `PORT` defaults to `10000`;
+    - the app must bind `0.0.0.0`.
+  - Render Blueprint (render.com/docs/blueprint-spec, render.com/docs/docker):
+    - `runtime: docker`, `rootDir`, `dockerfilePath` and `dockerContext` (relative to rootDir), `healthCheckPath`, `envVars`;
+    - the Dockerfile `CMD` is used unless `dockerCommand` is set;
+    - `autoDeployTrigger` defaults to `commit`;
+    - Render builds with BuildKit (cache mounts are not documented; Open questions).
+  - Vercel:
+    - the Vite SPA rewrite snippet (vercel.com/docs/frameworks/frontend/vite);
+    - Root Directory is a Project Settings → Build and Deployment setting (vercel.com/docs/builds/configure-a-build);
+    - `VITE_*` values are inlined at build time, so changing them needs a redeploy, and they must not hold secrets (vercel.com/docs/environment-variables, vite.dev/guide/env-and-mode).
+    - Hobby is free: 100 GB transfer and 1M CDN requests a month, 100 deployments a day (vercel.com/docs/plans/hobby).
+- **Stage 3b estimate** (for the user's decision; from these models' own Stage 1 runs on Tesla T4, commit `829d9bf`; nothing was run):
+  - Each model: 9 configs × 30 held-out items × 3 = **810 episodes**.
+  - **`ministral-3:3b`:** Stage 1 `2.45` s/ep (135 eps).
+    - 810 × 2.45 s ≈ **33 min**. Range **~26 min to ~1.8 h**, using the ratio the primary models showed between Stage 1 and Stage 3 (`qwen2.5:3b` 0.78×, `llama3.2:3b` 3.3×). Plus notebook setup.
+    - Fits one session.
+  - **`qwen3:4b`:** Stage 1 `25.4` s/ep (135 eps; `15` H2 errors, 11%).
+    - 810 × 25.4 s ≈ **5.7 h**. Range **~4.5 h to ~15 h**; the upper bound is every episode at the slowest seen (66.5 s).
+    - May need **two sessions** against the 12 h limit; the runner resumes.
+  - **Kaggle quota:** 30 h/week.
+    - Logged run time since Mon 21 Dec: Step 3 48m, Step 4 34m and the Stage 3 resumed session 1h19m. The interrupted Stage 3 session's length was not logged.
+    - I cannot see the account, so **the user must read the remaining quota on Kaggle**.
+  - **Judge:**
+    - LLM-judged share: Stage 3 primary models `16–19%` of episodes; these models at Stage 1 `2%` (ministral) and `0%` (qwen3). That gives ~20–160 episodes per model.
+    - Inline judging uses Groq's 100 RPD; the rest drips at ~14.4 min per distinct call (dedupe ratio ~0.25), at most ~40 calls ≈ 10 h, **under one day per model** at the cap.
+    - Running both models on the same day shares the cap.
+  - **Merge caveat:** each model already has `66` held-out `baseline` keys from Stage 1 (commit `829d9bf`). The merge skips them, so the same baseline choice as option B would come up.
+- **Review queue for Phase 12:**
+  - Blind mode (on by default) hides the verdict, outcome code and judge reason.
+  - There is **no 50-episode sampler**, and the guide doesn't say how to pick them, so the sample rule is asked under Open questions. After the user's answer it is one iteration (a fixed, seeded sample plus a test).
+- Verified:
+  - `ruff` clean; `pytest` 63 passed; `npm run build` OK.
+  - YAML of `render.yaml` and `ci.yml` parses.
+  - The new CI step runs on GitHub, not on this laptop (no Docker here).
+- Files: `render.yaml`, `frontend/vercel.json`, `.github/workflows/ci.yml`, `README.md`, `docs/demo-script.md`, `CONTEXT.md`
+- Why: user message 2026-12-23 (Phase 11 without the seed); Build Guide Rev 2 Phase 11 and section 1 ("Deployment: verify limits").
+- Issues: the spec README text, the hand-label sample rule, Stage 3b (asked); Render cache mounts are unverified.
+- Next: the user's answers; the user creates the Render and Vercel services; the live site waits for the seed export.
 
 ### [2026-12-23 18:40] Phase 11 - Read-only deploy mode, `$PORT`, empty-database state
 - Did:

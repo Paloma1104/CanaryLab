@@ -1,0 +1,20 @@
+# Render Blueprint for the CanaryLab API (read-only demo).
+# Spec: https://render.com/docs/blueprint-spec (checked 2026-12-23).
+# The API serves stored runs only: no Ollama, no judge, no secrets. Do not add GROQ_API_KEY here.
+services:
+  - type: web
+    name: canarylab-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      # Write routes return 403 and the SQLite file is opened read-only.
+      - key: CANARYLAB_READ_ONLY
+        value: "1"
+      # Until the seed DB is exported (after the Phase 12 hand labels) this file does not exist,
+      # and the API serves an empty in-memory database (the dashboard shows its empty state).
+      - key: CANARYLAB_DB_PATH
+        value: /data/canarylab.db
