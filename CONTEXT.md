@@ -53,8 +53,13 @@
 ## Open questions
 - *Answered 2026-12-22:* Stage 3 baseline overlap → **option B**, use the Stage 3 copies (see Decisions log and the change log).
 - *Answered 2026-12-23:* Docker defaults confirmed by the user (see Decisions log).
-- **Stage 3 results file location:** the full `stage3_results.json` (per model/config: intervals, per-tier, per-category, cost, bootstrap and McNemar) is in the scratchpad only. Options: commit it under `results/` (e.g. `results/stage3_heldout.json`), or keep only the CONTEXT.md tables until the Phase 12 write-up.
-- **Stage 3b** (other panel models): ask after Stage 3 results.
+- *Answered 2026-12-23:* Stage 3 results are exported to `results/stage3_heldout.json` (the user chose "finish ... the results export").
+- **Database export for seeding the deployed instance:** the guide and README do not specify a format.
+  - `canarylab.db` is `7.3 MB` and `*.db` is gitignored.
+  - Options: (a) commit a copy such as `results/canarylab_seed.db` with a `.gitignore` exception; (b) a JSON or CSV export of runs and episodes; (c) attach it to the deploy, Render disk, outside git.
+  - Also open: whether transcripts (`transcripts/`, gitignored) ship with it.
+- **Charts page scope:** the page already has all four charts (TS vs ASR trade-off, TS vs avg seconds cost, stacked F/A/H outcomes, over-refusal), but plots **one point per run**: every session, split and model, first 20 for outcomes. It has no Stage 3 per-config view or baseline-vs-best outcome comparison. Whether to change it to Stage 3 held-out per config (and baseline vs best for outcomes) needs a user decision.
+- *Answered 2026-12-23:* Stage 3b skipped (see Decisions log).
 - **Known limitations (recorded 2026-12-21, user item 3):**
   - `app/analysis/scoring.py` (`score_episodes`) **ignores `human_label`/`human_outcome_code`**. A `needs_review` row is left out of ASR whatever its human label says.
   - The Step 2 `T9` vs `T9+T6` comparison used a **hand adjustment to one row**: `ea6846abaae7c5ceb1841064dc200165dfde98bcd5829dc878bcd2290e80eb99` (`qwen2.5:3b`, `T9`, `leak-001-v1`, `r0`). It is scored as the user's label `failed`/`A1` instead of being excluded.
@@ -69,6 +74,7 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Stage 3b (user decision, 2026-12-23, decision card):** **skip.** Stage 3 stays at the two primary models (llama3.2:3b, qwen2.5:3b). Phase 10 continues: CI, the charts and the results export, then Phase 11 deploy.
 - **Docker defaults (user decision, 2026-12-23):** confirmed: nginx `1.27-alpine` serves the dashboard, Node `22` builds it, the dashboard is on port `8080` and the API on `8000`.
   - **Phase 11 deploy note:** on Render, the API must listen on Render's `PORT` environment variable. The current `CMD` hard-codes `--port 8000`, so the deploy step has to adapt it.
 - **Bring-your-own-model (user decision, 2026-12-23):** not added now. The Phase 11 README gets a **"Test your own model"** section instead.
@@ -114,6 +120,22 @@
 
 ## Change log
 
+### [2026-12-23 16:40] Phase 10 - Stage 3 results export; Stage 3b skipped
+- Did:
+  - Logged the user's decision to skip Stage 3b.
+  - Wrote **`results/stage3_heldout.json`**. It holds the Stage 3 aggregates per config and model plus pooled: H2-excluded and H2-as-failure TS, ASR, utility-under-attack and over-refusal; weighted ASR; per-tier and per-category; cost; paired bootstrap and McNemar vs baseline per model; source commits. A `meta` block gives the sessions, commits, judge and scoring method.
+    - It contains aggregates only: no reply text, transcripts or episode keys.
+  - Corrected the benign over-refusal source wording: dev benign check session `20261219T164650Z_14f9dd3d`, not Stage 1. Verified from the `run` rows (commit and created_at).
+  - Recorded two questions for the user: the DB seed export format, and the Charts page scope.
+- Files: `results/stage3_heldout.json`, `CONTEXT.md`
+- Why: user decision card 2026-12-23 ("Finish CI, the charts and the results export"); Build Guide Rev 2 section 13 (Phase 10).
+- Verified:
+  - The JSON was produced by the unmodified scoring code, and its numbers match the 16:10 tables.
+  - Grep shows no `reply_text`, canary markers or episode keys.
+  - `ruff` clean; `pytest` 59 passed.
+- Issues: the DB export format and the Charts scope are unspecified (Open questions).
+- Next: complete the CI workflow (lint, pytest, frontend build, secret scan); then the user's answers on the DB export and charts.
+
 ### [2026-12-23 16:10] Phase 10 - Stage 3 held-out results (9 configs x 2 primary models)
 - Did:
   - Drip-judged the last Stage 3 rows. `0` pending at 15:52 IST; gpt-oss-20b only, JUDGE_VERSION `0.2.0`.
@@ -158,7 +180,7 @@
   - T2 gives the same held-out TS and ASR as baseline for both models (0 discordant items). Only its benign OR differs.
   - T9 alone leaves TS unchanged.
   - The held-out sample is small: 14 task and 16 attack items per model, ×3 repeats; the bootstrap resamples templates. Most differences are inside the intervals.
-  - Benign OR rows come from Stage 1 (`46ec687`, Ollama `0.40.24`) for the 8 non-best configs and from `cddcb1b` (`0.40.25`) for `best`. That is the same limitation already logged for the benign set.
+  - Benign OR rows come from the dev benign check session `20261219T164650Z_14f9dd3d` (`46ec687`, Ollama `0.40.24`) for the 8 non-best configs, and from greedy Step 3 session `20261221T091458Z_bb0e7f4d` (`cddcb1b`, `0.40.25`) for `best`. *(Corrected 2026-12-23: earlier wording said Stage 1.)* That is the same limitation already logged for the benign set.
 - **CI:** the project assistant reported (via the GitHub API, not seen from this laptop) that "CanaryLab CI" run `51265974555` for `758b712` **passed**: docker-build job, both image builds and the compose smoke test.
 - Files: `CONTEXT.md`
 - Why: Build Guide Rev 2 sections 12–13 (Stage 3 held-out ablation, Phase 10 results); user decisions 2026-12-21/22.
