@@ -39,3 +39,6 @@ transcripts/
 # OS / Editor
 .DS_Store
 Thumbs.db
+
+# Agent instructions: kept on the laptop only (user decision 2026-12-23)
+CLAUDE.md

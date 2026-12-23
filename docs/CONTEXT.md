@@ -163,6 +163,17 @@
 
 ## Change log
 
+### [2026-12-24 01:40] Repo cleanup (user decision): CLAUDE.md removed from git, kept on the laptop
+- **User decision (2026-12-23 15:55 UTC):** "download claude.md locally and remove from repo".
+  - `git rm --cached CLAUDE.md` and `CLAUDE.md` added to `.gitignore`.
+  - **The file is still on the laptop** at the repo root, so Claude Code agents working here still load it. A copy is in `C:\Users\HP\Downloads\CanaryLab-CLAUDE.md`.
+  - It is no longer on GitHub (still in git history before this commit).
+  - This overrides the guide's tracked `CLAUDE.md` (Step 0.2).
+- **Risk:** the file now exists only on this laptop. A fresh clone has no agent rules unless the file is copied in.
+- Files: `.gitignore`, `CLAUDE.md` (untracked), `docs/CONTEXT.md`
+- Why: user message 2026-12-23 15:55 UTC.
+- Next: the user's write-up review and answers on the demo script and the Method page Ollama version; then the portfolio items.
+
 ### [2026-12-24 01:25] Repo cleanup (user decision): CONTEXT.md moved to docs/, demo script removed
 - **User decision (2026-12-23, decision card "Move CONTEXT.md, drop demo script"):**
   - `CONTEXT.md` moves to **`docs/CONTEXT.md`** (`git mv`, history kept).
