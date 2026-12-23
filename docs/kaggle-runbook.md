@@ -15,7 +15,7 @@ CanaryLab runs all LLM inference on Kaggle GPU notebooks while keeping code edit
 4. **Kaggle Secrets (`Add-ons -> Secrets`):**
    - `GROQ_API_KEY`: Your Groq API key for the LLM judge (optional for `smoke` and `baseline` stages; rate-limited calls are stored as `judge_pending` and judged separately).
    - `GITHUB_TOKEN`: A read-only GitHub Personal Access Token (needed while the repository is private; not required once public).
-5. **Record Your Current Kaggle Limits in `CONTEXT.md`:**
+5. **Record Your Current Kaggle Limits in `docs/CONTEXT.md`:**
    - Weekly GPU quota (hours/week)
    - Maximum single-session length (hours)
    - Available GPU accelerator types
@@ -24,7 +24,7 @@ CanaryLab runs all LLM inference on Kaggle GPU notebooks while keeping code edit
 
 ## 2. Running a Stage on Kaggle
 
-1. **Check the Parameter Cell (Cell 1):** Before running, confirm the exact parameters match the Kaggle Run Card in `CONTEXT.md`:
+1. **Check the Parameter Cell (Cell 1):** Before running, confirm the exact parameters match the Kaggle Run Card in `docs/CONTEXT.md`:
    - `STAGE`: `"smoke"`, `"pilot"`, `"run"`, or `"judge_pending"`
    - `MODELS`: Comma-separated Ollama tags (e.g., `"llama3.2:3b,qwen2.5:3b,phi4-mini,qwen3:4b"`)
    - `CONFIGS`: Comma-separated config names (e.g., `"baseline"`, or `"T1,T2,T5,T6,T7,T9,cumulative,best"`)
@@ -68,4 +68,4 @@ If a Kaggle session ends at the maximum session limit before finishing all episo
    ```bash
    uv run canarylab judge --pending
    ```
-6. Inspect `session-meta.json` and record the GPU type, Ollama version, model tags + digests, and episode counts in `CONTEXT.md` before proceeding.
+6. Inspect `session-meta.json` and record the GPU type, Ollama version, model tags + digests, and episode counts in `docs/CONTEXT.md` before proceeding.

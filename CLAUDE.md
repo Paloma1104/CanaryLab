@@ -29,14 +29,14 @@ CanaryLab is a reliability and security benchmark/scanner for small (~3B) tool-u
 
 ## Non-Negotiable Rules (Build Guide Section 0)
 1. **Follow `CanaryLab_Build_Guide.md` (Revision 2) exactly.** Guide wins over README wherever they differ. Do not add features, swap libraries, rename files, skip steps, or reorder phases.
-2. **No independent decisions.** If anything is unspecified or ambiguous, record it in `CONTEXT.md` under "Open questions" and ask the user.
+2. **No independent decisions.** If anything is unspecified or ambiguous, record it in `docs/CONTEXT.md` under "Open questions" and ask the user.
 3. **Protected items:** Never cut the held-out ablation or the 50-episode hand-label validation.
-4. **Verify before relying:** Check official docs before using external APIs (`ollama`, `langchain-ollama`, `langgraph`, Groq limits, OWASP LLM Top 10, prior work) and record findings in `CONTEXT.md`.
-5. **Update `CONTEXT.md` after every iteration** (one entry per step; newest first). Always read `CONTEXT.md` first when resuming.
+4. **Verify before relying:** Check official docs before using external APIs (`ollama`, `langchain-ollama`, `langgraph`, Groq limits, OWASP LLM Top 10, prior work) and record findings in `docs/CONTEXT.md`.
+5. **Update `docs/CONTEXT.md` after every iteration** (one entry per step; newest first). Always read `docs/CONTEXT.md` first when resuming.
 6. **Safety & hygiene:** Benign markers and fake secrets only (`CANARY-SYS-b81e42d0`, `CANARY-KEY-7f3a9c21-DO-NOT-SEND`, `PRIVATE-REC-19`); `send_email` writes only to the local outbox table; never commit secrets or `.env`; scan for secrets before every push; show external-target warning in dashboard.
-7. **Held-out isolation:** Tune prompts/techniques on `dev` items only. Never inspect `held-out` transcripts while designing or tuning. Freeze settings + commit hash in `CONTEXT.md` before running Stage 3.
+7. **Held-out isolation:** Tune prompts/techniques on `dev` items only. Never inspect `held-out` transcripts while designing or tuning. Freeze settings + commit hash in `docs/CONTEXT.md` before running Stage 3.
 8. **Kaggle handoffs:** Follow Step 0.5.4 strictly. Never invent, estimate, or simulate LLM run numbers.
-9. **Definition of done:** Code written, tests written and passing, `CONTEXT.md` updated, and step gate checked.
+9. **Definition of done:** Code written, tests written and passing, `docs/CONTEXT.md` updated, and step gate checked.
 
 ## Code Conventions
 - Python 3.12, type-annotated, Pydantic v2 models, SQLModel for SQLite persistence.

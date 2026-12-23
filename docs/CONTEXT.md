@@ -163,6 +163,23 @@
 
 ## Change log
 
+### [2026-12-24 01:25] Repo cleanup (user decision): CONTEXT.md moved to docs/, demo script removed
+- **User decision (2026-12-23, decision card "Move CONTEXT.md, drop demo script"):**
+  - `CONTEXT.md` moves to **`docs/CONTEXT.md`** (`git mv`, history kept).
+  - `docs/demo-script.md` is deleted (still in git history, last at `8043fa8`).
+  - `CLAUDE.md` stays at the root, so agents still load it.
+  - The runbook and the write-up stay in `docs/`.
+  - **This overrides the guide's root `CONTEXT.md` (Step 0.2) and its "demo script" checklist item.**
+- **From now on this log lives at `docs/CONTEXT.md`.**
+- References updated:
+  - `CLAUDE.md`: rules 2, 4, 5, 7 and 9 now say `docs/CONTEXT.md`.
+  - `docs/kaggle-runbook.md`: 3 mentions.
+  - `kaggle/canarylab_runner.ipynb`: the Cell 1 comment only; the notebook JSON still parses.
+  - No code, test, CI or README referenced either file. Older log entries keep their original wording.
+- Files: `docs/CONTEXT.md` (moved from root), `docs/demo-script.md` (removed), `CLAUDE.md`, `docs/kaggle-runbook.md`, `kaggle/canarylab_runner.ipynb`
+- Why: user decision card 2026-12-23 15:49 UTC; coordinator brief.
+- Next: the user's write-up review; then the portfolio items.
+
 ### [2026-12-24 01:10] Repo cleanup (user request): README trimmed, screenshots removed, gitleaks config moved
 - **User decision (2026-12-23, project thread):** clean up the repo; keep only genuinely important README info (drop startup time and the like); remove the screenshots.
   - **This overrides the guide's checklist item "README with screenshots".**
