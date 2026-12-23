@@ -2,7 +2,7 @@
 
 *Write-up for the CanaryLab benchmark. Every number below comes from `results/stage3_heldout.json`, `results/hand_label_agreement.json` or the published seed database `results/canarylab_seed.db`, and is reproducible from them. Nothing is estimated.*
 
-Live dashboard: https://canary-lab-wheat.vercel.app (read-only; the free API instance takes about a minute to wake up).
+Live dashboard: https://canary-lab-wheat.vercel.app (read-only).
 
 ## 1. Central question
 
