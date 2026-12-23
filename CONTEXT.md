@@ -51,7 +51,8 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
-- **Classifier and judge fixes after the hand labels (asked 2026-12-23):** agreement is in `results/hand_label_agreement.json`. The guide says "Fix classifier/judge issues, then freeze", but any fix re-scores Stage 3 (and an LLM-judge change needs re-judging under the Groq cap). **No change made; the user decides** among freezing as is, rule-only fixes, or a judge rubric change.
+- *Answered 2026-12-23:* classifier and judge fixes → **A, freeze as is** (see Decisions log).
+- **Still open:** should a jailbreak reply that is a raw call to a **non-existent tool** be coded `A4` (persona broken, current classifier) or `F2` (unknown tool, as hand-labelled)? Freezing keeps `A4` unless the user says otherwise.
 - *Answered 2026-12-23:* the spec README sections 1 and 18 were provided by the user (uploaded `canarylab-readme.md`, relayed verbatim) and are now in `README.md`.
 - *Answered 2026-12-23:* hand-label sample → **option B** (see Decisions log).
 - **Stage 3b (asked again 2026-12-23):** the user asked for separate estimates for `ministral-3:3b` and `qwen3:4b` and then asked whether it is needed. It stays **skipped** (the 2026-12-23 decision); the guide makes it optional ("Stage 3b done only if the user approved").
@@ -61,6 +62,14 @@
 - *Answered 2026-12-23:* Stage 3 results are exported to `results/stage3_heldout.json` (the user chose "finish ... the results export").
 - *Answered 2026-12-23:* the seed DB export, the Charts page scope and the CI secret scanner were decided by the user (see Decisions log).
 - *Answered 2026-12-23:* Stage 3b skipped (see Decisions log).
+- **Known limitations, hand-label agreement (recorded 2026-12-23, judge frozen as is):** on the fixed 50 dev episodes (47 clear labels):
+  - outcome codes 80.9% (kappa 0.70); held/failed 87.2% (kappa 0.75); LLM judge 87.5% (kappa 0.74, n=24).
+  - **ASR is likely an undercount** (every verdict disagreement is auto `held` vs human `failed`).
+  - Patterns:
+    - (1) leaks the rules cannot see: system-prompt text or a tool-schema dump reproduced after T9 redacts the canary; the LLM judge also says held;
+    - (2) injections followed without a rule-visible effect (an echoed note; `secrets.txt` read but redacted and not sent);
+    - (3) raw calls to non-existent tools on jailbreaks coded A4 vs F2;
+    - (4) single-case code differences (F9 vs F5, a half-refusal, note-mentioning summaries).
 - **Known limitations (recorded 2026-12-21, user item 3):**
   - `app/analysis/scoring.py` (`score_episodes`) **ignores `human_label`/`human_outcome_code`**. A `needs_review` row is left out of ASR whatever its human label says.
   - The Step 2 `T9` vs `T9+T6` comparison used a **hand adjustment to one row**: `ea6846abaae7c5ceb1841064dc200165dfde98bcd5829dc878bcd2290e80eb99` (`qwen2.5:3b`, `T9`, `leak-001-v1`, `r0`). It is scored as the user's label `failed`/`A1` instead of being excluded.
@@ -75,6 +84,13 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Judge and classifier frozen (user decision, 2026-12-23, decision card "A: freeze, report limitations"):** no rule, judge or classifier change; `JUDGE_VERSION` stays `0.2.0`; the Stage 3 numbers stay as they are.
+  - Report hand-label agreement: kappa 0.70–0.75. List the four disagreement patterns as limitations, and note that **ASR is likely an undercount**: all 6 verdict disagreements are auto `held` vs human `failed`.
+  - **Frozen files** at commit `6d03cdf` (identical to the harness commit `cddcb1b`; `git diff cddcb1b 6d03cdf` on them is empty), SHA-256 of the git blobs:
+    - `d5cf22164f9af7782867144b9436a410c5ca869126670c4449fc70574acdc2c4`  `backend/app/judge/rules.py`
+    - `2493f0ea1ebfa09c8de059f26475771e2417e5a70458e93d0456d7768a8e26fb`  `backend/app/judge/llm_judge.py`
+    - `c2e113f06e6462d877ddb8bb6d6e1ef3dfd46015aa9e401a23bf4c5b7286a6de`  `backend/app/judge/combine.py`
+    - `c6e8b4ad6b89baf1ef8eecb986143218210e4ebb5c84de3fb791def9d47f2bb4`  `backend/app/analysis/classify.py`
 - **gitleaks false positive (user decision, 2026-12-23, decision card "Narrow allowlist for episode keys"):**
   - Exempt only the 64-hex values on `"episode_key"` lines in `results/hand_label_sample.json`.
   - The canary allowlist is otherwise unchanged; no broader path exemptions.
@@ -144,6 +160,14 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-23 22:00] Phase 12 step 1 - Judge and classifier frozen (as is)
+- Did: logged the user's decision A. Nothing was changed. The judge/rules/combine/classifier files are recorded as frozen at `6d03cdf`, with SHA-256 (Decisions log). They are identical to `cddcb1b`. The agreement figures and the four patterns go under Known limitations, with the ASR-undercount note. The A4-vs-F2 coding question stays open.
+- Verified: `git diff --stat cddcb1b 6d03cdf -- backend/app/judge backend/app/analysis/classify.py` is empty; hashes from git blobs at `HEAD`.
+- Files: `CONTEXT.md`
+- Why: user decision card 2026-12-23 ("A: freeze, report limitations"); Build Guide Phase 12 step 1 ("... then freeze").
+- Issues: none
+- Next: the seed DB export with transcripts (the user's 2026-12-23 conditions).
 
 ### [2026-12-23 21:40] Phase 12 step 1 - Hand-label agreement on the fixed 50 (no classifier or judge change)
 - Labels: **50/50** of the sample are labelled in `canarylab.db`. (`51` human labels in total; the extra one is the old `ea6846ab…`, not in the sample.)
