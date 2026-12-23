@@ -9,7 +9,7 @@
 
 ## Scan service (Extension 1)
 - **Phase S0 in progress**, on branch `claude/project-thread-2epguu`. S0.1 docs are read and S0.4 is scaffolded.
-- **S0.2 and S0.3 are blocked:** current Ollama rejects the guide's safetensors import with `q4_K_M` (see Open questions). D1, D6 and D7 are answered (Decisions log).
+- **S0.2 and S0.3 are ready for the user to run on Kaggle** (run card in the change log). D1, D5, D6 and D7 are answered (Decisions log).
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
 
 ## Fixed facts
@@ -56,10 +56,7 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
-- **(2026-12-24, blocks S0.2/S0.3) Mode C import route (D5, asked early):** the guide's `ollama create --quantize q4_K_M` from safetensors no longer works on current Ollama (facts in the S0.1 change-log entry). Options:
-  - **(A) recommended:** in the notebook, convert safetensors to GGUF with a pinned llama.cpp, quantise to `Q4_K_M`, then `ollama create` from the GGUF on current Ollama. Keeps the quantisation level and the `langchain-ollama` path of the published rows. Adds llama.cpp as a new tool, and its converter needs guarding (it has `trust_remote_code=True` and `.bin` code paths).
-  - **(B)** pin Ollama `v0.34.0`, the last version with the old import. No new tool, but an older runtime than the published rows (`0.40.24`/`0.40.25`).
-  - **(C)** the guide's vLLM fallback: bf16, not comparable with the published rows.
+- *Answered 2026-12-24:* Mode C import route (D5) → **option A, llama.cpp** (see Decisions log).
 - *Answered 2026-12-24:* D1, D6 and D7 (see Decisions log).
 - **(2026-12-24) Colab for Mode C:** the free tier disallows some uses (web services, bypassing the notebook UI). A local `ollama serve` used only from the notebook is not named either way. To settle before Step S6.6.
 - **(2026-12-23) Method page Ollama version:** the dashboard Method page states Ollama `0.40.24`, but the published Stage 3 rows record `0.40.25`. Should the page text be corrected to name both versions, or to `0.40.25`? It has not been changed.
@@ -96,6 +93,8 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Scoring service D5, Mode C import route (user decision, 2026-12-24, project chat: "ok" to "Should I go with llama.cpp?"):** convert safetensors to GGUF with a pinned llama.cpp, quantise to `Q4_K_M`, then `ollama create` from the GGUF on current Ollama. **This replaces `ollama create --quantize q4_K_M`** in the guide's section 1, Step S0.2 and Step S6.2.
+  - Not chosen: Ollama pinned at `v0.34.0` (last version with the old import), and vLLM (bf16, not comparable).
 - **Scoring service D1, D6, D7 (user decision, 2026-12-24, project chat):**
   - **D1:** add both `langchain-openai` and `huggingface_hub`. Pin the versions found at S0.1 when the steps that use them start.
   - **D6:** share links and badges are **private by default**, with opt-in sharing.
@@ -177,6 +176,34 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 01:45] Extension 1, Phase S0, Steps S0.2 and S0.3 (handoff) - Import check and timing pilot, Kaggle run card
+- Did:
+  - Logged the user's D5 decision.
+  - Added a stage `import_pilot` to `kaggle/canarylab_runner.ipynb` (Cells 1, 3, 5, 7 and 9). The other stages behave as before; Cell 1 now holds this run's parameters.
+  - What it does: downloads each repo at a fixed revision, converts, quantises and imports it, runs the existing smoke test on every import, then runs the quick scan on the Qwen import if it returned a tool call. A failed model is recorded and the run goes on.
+  - It writes `import_report.json`: seconds per step, `ollama show` output, tool call yes/no, pilot wall time. `smoke_test.jsonl` holds tokens and `ollama ps` placement.
+- **Pins:** llama.cpp `b13665` (commit `868803eb50d0c014f8c68a6ab94a877e90920416`, release archive checked by SHA-256; built from the same source if the binary does not run on Kaggle), `huggingface_hub` `2.8.0`. Ollama is whatever the installer gives, and is recorded.
+- **Safety guards:** safetensors-only allow list, plus an ignore list for `.py` and pickle files (the guide's `tokenizer*` pattern could match a Python file); refusal if any such file or an `auto_map` entry is present; converter runs with the Hub offline. `HF_TOKEN` goes only to the download step. `GROQ_API_KEY` is not loaded, because the service uses the rule judge only.
+- **For Step S6.1/S6.2:** some repos keep the chat template in `chat_template.jinja`, which the guide's `allow_patterns` and its `tokenizer_config.json` check both miss. Not needed for these two models; ask before S6.
+- **Kaggle Run Card (Steps S0.2 and S0.3):**
+  - **Stage:** `import_pilot`. **Pinned commit:** `cddcb1bf63de17f63268391e511d5bc2d498bb18` (frozen harness).
+  - **Models:** `Qwen/Qwen2.5-3B-Instruct` as `qwen2.5-3b-import`; `meta-llama/Llama-3.2-3B-Instruct` as `llama3.2-3b-import` (import and smoke test only).
+  - **Configs / split / repeats / `num_ctx`:** `baseline,T9+T6+T7` / `dev,benign` / `1` / `8192`.
+  - **Expected episode count:** `120` (60 items x 2 configs, Qwen import only).
+  - **Expected duration:** about 30 minutes. This is a guess, not a measurement; the run replaces it.
+  - **GPU:** T4 x2 (GPU 0 only). Stop and ask if it is anything else. **Internet:** on.
+  - **Secrets:** `HF_TOKEN`, a Hugging Face read token with access to the Llama repo. Do not attach the `canarylab-results` dataset.
+  - **Expected output file:** `canarylab_out.zip`, placed in `results/incoming/`. **Never merge it into `canarylab.db`.**
+- Files: `kaggle/canarylab_runner.ipynb`, `docs/CONTEXT.md`
+- Why: scoring-service guide Steps S0.2 and S0.3; D5.
+- Verified:
+  - Every code cell parses. All cells were run on the laptop with faked commands for five cases: all good, gated repo refused, no tool call, pickle file in the download, release binary not running. Each ended as intended, no weights or token reached the output zip.
+  - The release archive's SHA-256 matches, and a `snapshot_download` dry run on the Qwen repo selects only safetensors, config and tokenizer files.
+  - **Not verified:** the real conversion, import and tool calls. That is what the Kaggle run is for.
+  - No backend or frontend code changed, so the test suite was not re-run.
+- Issues: none
+- Next: the user runs the notebook and returns the zip; then record S0.2/S0.3 results and replace the time estimates.
 
 ### [2026-12-24 01:35] Extension 1, Phase S0, Step S0.1 - D1, D6 and D7 answered
 - Did: logged the user's three decisions. No code changed.
