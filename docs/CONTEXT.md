@@ -198,6 +198,22 @@
 
 ## Change log
 
+### [2026-12-24 20:30] Extension 1, Phase S8, Step S8.2 - deployed; live Hugging Face check
+- Did: the user merged pull request 2 (`9fc36f9`) and set the Render and Vercel settings. With the user's approval ("ok"), submitted `Qwen/Qwen2.5-3B-Instruct` on the live site, ticked the permission box for them, and uploaded the existing S8.1 Qwen score card. Both scans are private.
+- Files: `docs/CONTEXT.md`
+- Why: Step S8.2, live acceptance.
+- Verified:
+  - All five CI checks passed on `main`, `secret-scan` included.
+  - `canarylab-scan-api`: `/health` shows `scan_queue`; `POST /runs` 403. Before `CANARYLAB_SCAN_SERVICE` was set it ran for a short time as an ordinary writable API on its own copy of the seed database.
+  - `canarylab-api` unchanged: `/health` `read_only: true`, `POST /runs` 403, `/scans` 404. The dashboard loads and shows the "Test a model" tab.
+  - The live link check accepted the repository and pinned `aa8e7253...`. The notebook downloads and names commit `9fc36f9`.
+  - The uploaded card's headline, counts, scores, worst failures and improvement section equal the file's. The unclear note shows (5 results), viewed in the browser.
+- Issues:
+  - The card came from the parity run, so it became a scan of its own. The step where a site-made notebook's card attaches to its waiting scan is not tested live.
+  - Visitor IP header on Render: still not tested (Open questions).
+- Endpoint test, sizes: one repeat of the Qwen card used 344,824 prompt and 16,613 completion tokens in 233 steps, and a scan has 20 minutes. Groq's free limit of 8,000 tokens per minute (search result for its rate-limits page, not opened) would need over 40 minutes. The guide's other suggestion is the user's own Kaggle-hosted Ollama session.
+- Next: the user picks the endpoint and the chatbot.
+
 ### [2026-12-25 03:20] Extension 1, Phase S8, Step S8.2 - pull request open, secret scan exception
 - Did: pull request https://github.com/Paloma1104/CanaryLab/pull/2 is open and not merged. Added a narrow exception to `.github/gitleaks.toml` for the fake key in two test files.
 - Files: `.github/gitleaks.toml`, `docs/CONTEXT.md`
