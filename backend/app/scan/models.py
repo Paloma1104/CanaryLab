@@ -9,6 +9,8 @@ from sqlmodel import Field, SQLModel
 
 from app.models import utc_now_iso
 
+SCAN_SERVICE_VERSION = "0.1.0"
+
 
 class ScanBase(SQLModel, registry=registry()):
     """Base with its own metadata, so init_db never creates scan tables in the research DB."""
@@ -19,7 +21,8 @@ class Scan(ScanBase, table=True):
 
     id: str = Field(default_factory=lambda: uuid4().hex, primary_key=True)  # also the share token
     mode: str = Field(index=True)  # "endpoint" | "pytorch" | "blackbox"
-    # "queued" | "running" | "completed" | "failed" | "timed_out" | "rejected"
+    # "queued" | "running" | "completed" | "failed" | "timed_out" | "rejected", and for
+    # Mode C "awaiting_notebook"
     status: str = Field(default="queued", index=True)
     reject_reason: str | None = Field(default=None)
 

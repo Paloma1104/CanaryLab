@@ -8,7 +8,7 @@
 - **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
 
 ## Scan service (Extension 1)
-- **Phases S0, S1 and S2 are done**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S3 (queue, limits, routes).
+- **Phases S0 to S3 are done**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S4 (score card, badge, CLI and CI gate).
 - **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
 - **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
@@ -57,6 +57,8 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
+- **(2026-12-24) Visitor IP on Render (settle at the deploy, Step S8.2):** Render's docs do not say which header carries the visitor's address or whether a visitor can fake it. Cloudflare's docs say an incoming `X-Forwarded-For` is kept, so its first entry can be faked. The service therefore uses the connecting address, which behind a proxy may be shared by all visitors (3 scans per day in total). After a live test, set `SCAN_CLIENT_IP_HEADER`.
+- **(2026-12-24) Card size for a full scan (settle before Step S6.2):** the guide caps an imported card at 5 MB. The Qwen pilot's 120 episodes have 2.2 MB of transcripts, so a 3-repeat scan would be about 6.5 MB and be refused. Options: smaller transcripts in the card, or a higher cap.
 - **(2026-12-24) Where `scans.db` lives:** the guide names no setting, so it is created in the working directory. To settle before the deploy (Phase S8), because Render's free disk is wiped on restart.
 - *Answered 2026-12-24:* Mode C import route (D5) → **option A, llama.cpp** (see Decisions log).
 - *Answered 2026-12-24:* D1, D6 and D7 (see Decisions log).
@@ -178,6 +180,25 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 14:56] Extension 1, Phase S3, Steps S3.1 to S3.3 - queue, limits, routes
+- Did:
+  - **S3.1** (`app/scan/queue.py`): one worker started with the app in scan-service mode; 1 running + 5 queued, then 429. Each scan does the tool-call preflight, runs, and stores its scores. At 20 minutes the finished episodes are kept, the rest become H2, and the scan is `timed_out`. After a restart, queued and running A/B scans become `failed` ("service restarted").
+  - **S3.2:** per-visitor quotas (3 scans, 20 link checks, 20 imports per 24 h from the first use), stored under a salted hash. Refused requests do not use up a scan. Every import attempt counts.
+  - **S3.3** (`app/routes/scans.py`): all routes of the guide's table.
+- Files: `backend/app/scan/{queue,scorecard,notebook,models,openai_compat}.py`, `backend/app/routes/scans.py`, `backend/app/{main,config}.py`, `backend/tests/{scan_helpers,test_scan_queue,test_scan_api}.py`, `.env.example`, `docs/CONTEXT.md`
+- Why: scoring-service guide Phase S3. Notes:
+  - **Answer 501 until their own phase:** `POST /scans` for Mode C (S6) and Mode B (S7), the badge (S4.3), the notebook file (S6.3).
+  - The import checks of Step S6.4 are built now, because the S3 tests need them. Episodes must be exactly the dev and benign items, and scores are recomputed.
+  - `POST /scans` parses its own body: FastAPI's standard 422 answer repeats the request, API key included.
+  - D7 is checkbox only, so the canary route returns no verification token.
+  - No salt set: a random one per process. New optional setting `SCAN_CLIENT_IP_HEADER` (Open questions).
+- Verified:
+  - Tests written first and seen failing. `70` existing + `150` scan tests pass (run in five parts), ruff clean. No frontend change, so the build was not re-run.
+  - A Mode A scan runs end to end through the API against the mocked endpoint. The key is in no response, log or `scans.db`.
+  - `17` kinds of tampered card, including a held-out item id, get 422.
+- Issues: the first tamper tests passed for the wrong reason (the sample card itself was invalid). Fixed; the unchanged card now imports.
+- Next: Phase S4.
 
 ### [2026-12-24 14:40] Extension 1, Phase S2, Steps S2.1 and S2.2 - OpenAI-compatible endpoint and SSRF guard
 - Did:

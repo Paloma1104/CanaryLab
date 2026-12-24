@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,6 +19,8 @@ from app.routes.reports import router as reports_router
 from app.routes.runs import router as runs_router
 from app.routes.targets import router as targets_router
 from app.runner.store import HARNESS_VERSION
+from app.scan.db import init_scan_db, make_scan_engine
+from app.scan.queue import ScanQueue, mark_interrupted_scans
 
 # The only writes the scan service accepts (Extension 1, Step S1.2).
 SCAN_SERVICE_WRITES = {("POST", "/scans"), ("POST", "/scans/import")}
@@ -25,11 +28,26 @@ SCAN_SERVICE_WRITES = {("POST", "/scans"), ("POST", "/scans/import")}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Initialize SQLite tables on application startup."""
+    """Initialize SQLite tables, and in scan-service mode run the scan worker."""
     engine = make_engine()
     if not get_settings().research_read_only:
         init_db(engine)
-    yield
+    if not get_settings().scan_service:
+        yield
+        return
+
+    scan_engine = make_scan_engine()
+    init_scan_db(scan_engine)
+    mark_interrupted_scans(scan_engine)
+    app.state.scan_queue = ScanQueue(scan_engine)
+    worker = asyncio.create_task(app.state.scan_queue.run())
+    try:
+        yield
+    finally:
+        worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker
+        scan_engine.dispose()
 
 
 def create_app() -> FastAPI:

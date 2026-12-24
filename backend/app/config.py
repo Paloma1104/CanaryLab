@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     read_only: bool = Field(default=False, alias="CANARYLAB_READ_ONLY")
     # Model scoring service (Extension 1): mounts /scans; the research database is read-only.
     scan_service: bool = Field(default=False, alias="CANARYLAB_SCAN_SERVICE")
+    # Salt for the visitor IP hashes behind the scan quotas (empty = random per process).
+    scan_ip_salt: str = Field(default="", alias="SCAN_IP_SALT")
+    # Request header that carries the visitor's IP. Set it only if the host overwrites that
+    # header, because otherwise visitors can fake it. Empty = the connecting address.
+    scan_client_ip_header: str = Field(default="", alias="SCAN_CLIENT_IP_HEADER")
     # Phase 12 hand-label sample file (empty = results/hand_label_sample.json in the repo).
     hand_sample_path: str = Field(default="", alias="CANARYLAB_HAND_SAMPLE_PATH")
     # Where the API looks for episode transcripts (*.jsonl, or *.jsonl.gz as shipped with the seed).

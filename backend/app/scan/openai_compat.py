@@ -110,6 +110,7 @@ def openai_compat_llm_factory(
         )
         return _EndpointChat(llm, api_key)
 
+    factory.aclose = client.aclose  # type: ignore[attr-defined]
     return factory
 
 
