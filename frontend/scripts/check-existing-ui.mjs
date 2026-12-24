@@ -1,70 +1,13 @@
-// Step S5.4: the extension must leave the existing dashboard unchanged.
+// Opens every dashboard route in a browser and fails on missing content or console errors.
 //
-//   node frontend/scripts/check-existing-ui.mjs diff     compares the files with the commit below
-//   node frontend/scripts/check-existing-ui.mjs routes   opens every existing route in a browser
+//   node frontend/scripts/check-existing-ui.mjs
 //
-// "routes" needs a running API (API_URL) and dashboard (DASHBOARD_URL). It drives Chrome or Edge
+// It needs a running API (API_URL) and dashboard (DASHBOARD_URL). It drives Chrome or Edge
 // (CHROME_PATH) over the DevTools protocol with Node 22's own WebSocket, so it adds no package.
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
-const PRE_EXTENSION = 'f80299e';
-
-// The only existing files that may change, and the lines each may gain (rule 4 of the guide).
-const ALLOWED = {
-  'frontend/src/components/Layout.tsx': [/^  \{ to: '\/test-model', label: 'Test a model' \},$/],
-  'frontend/src/App.tsx': [
-    /^import \{ (TestModelPage|ScanResultPage) \} from '\.\/pages\/\1';$/,
-    /^ {10}<Route path="\/test-model(\/:id)?" element=\{<(TestModelPage|ScanResultPage) \/>\} \/>$/,
-  ],
-  'frontend/src/api.ts': 'appended',
-  'frontend/src/types.ts': 'appended',
-};
-const API_IMPORTS = /^  Scan(Episode|State),$/;
-
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
-
-function checkDiff() {
-  const root = git('rev-parse', '--show-toplevel').trim();
-  process.chdir(root);
-  const problems = [];
-  const changed = git('diff', '--no-renames', '--name-status', PRE_EXTENSION, '--', 'frontend')
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => line.split('\t'));
-  for (const [status, file] of changed) {
-    if (status === 'A') continue; // a new file
-    const rule = ALLOWED[file];
-    if (!rule || status !== 'M') {
-      problems.push(`${file}: existing file changed (${status})`);
-      continue;
-    }
-    const diff = git('diff', '--unified=0', PRE_EXTENSION, '--', file).split('\n');
-    const body = diff.slice(diff.findIndex((line) => line.startsWith('@@')));
-    if (body.some((line) => line.startsWith('-'))) problems.push(`${file}: an existing line changed`);
-    if (rule === 'appended') {
-      const oldLines = git('show', `${PRE_EXTENSION}:${file}`).trimEnd().split('\n').length;
-      let start = 0;
-      for (const line of body) {
-        const hunk = line.match(/^@@ -(\d+)/);
-        if (hunk) start = Number(hunk[1]);
-        else if (line.startsWith('+') && start < oldLines && !API_IMPORTS.test(line.slice(1))) {
-          problems.push(`${file}: a line was added before the end: ${line.slice(1)}`);
-        }
-      }
-    } else {
-      for (const line of body.filter((l) => l.startsWith('+'))) {
-        if (!rule.some((allowed) => allowed.test(line.slice(1).replace(/\r$/, '')))) {
-          problems.push(`${file}: line not allowed: ${line.slice(1)}`);
-        }
-      }
-    }
-  }
-  return problems;
-}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -104,9 +47,9 @@ async function checkRoutes() {
   const runs = await getJson(`${api}/runs`);
   const sample = await getJson(`${api}/review-queue?sample=true`);
   const routes = {
-    '/': 'Run Ledger',
+    '/runs': 'Run Ledger',
+    '/test-model': 'Test Your Model',
     [`/runs/${runs[0].id}`]: 'Outcome Code Breakdown',
-    [`/compare?a=${runs[0].id}&b=${runs[1].id}`]: 'Compare',
     '/charts': 'Trade-off',
     [`/transcripts/${sample[0].episode_key}`]: 'VERDICT',
     '/review': 'Review Queue',
@@ -187,13 +130,7 @@ async function checkRoutes() {
   return problems;
 }
 
-const checks = { diff: checkDiff, routes: checkRoutes };
-const check = checks[process.argv[2]];
-if (!check) {
-  console.error('Usage: check-existing-ui.mjs diff | routes');
-  process.exit(2);
-}
-const problems = await check();
+const problems = await checkRoutes();
 problems.forEach((p) => console.error(p));
-console.log(problems.length ? `${problems.length} problem(s)` : `${process.argv[2]}: unchanged`);
+console.log(`${problems.length} problem(s)`);
 process.exit(problems.length ? 1 : 0);

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { OutcomeBadge, VerdictPill } from '../components/Badges';
 import { RuneDivider } from '../components/CanaryGlyph';
+import { ServerWakingNote } from '../components/ServerWakingNote';
 import type { RunReport } from '../types';
 
 export function ReportPage() {
@@ -22,7 +23,12 @@ export function ReportPage() {
   }, [runId]);
 
   if (loading) {
-    return <div className="arcane-card p-10 text-center font-mono text-sm text-muted">Loading report…</div>;
+    return (
+      <div className="arcane-card p-10 text-center font-mono text-sm text-muted">
+        Loading report…
+        <ServerWakingNote />
+      </div>
+    );
   }
 
   if (error || !report || !report.run) {
@@ -40,7 +46,7 @@ export function ReportPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <Link to="/" className="font-mono text-xs text-muted hover:text-primary">
+          <Link to="/runs" className="font-mono text-xs text-muted hover:text-primary">
             ← Back to Run Ledger
           </Link>
           <h1 className="font-vt text-4xl sm:text-5xl text-text mt-1">
@@ -53,11 +59,6 @@ export function ReportPage() {
             <span>num_ctx={run.num_ctx}</span>
             <span>ollama={run.ollama_version || 'unknown'}</span>
           </div>
-        </div>
-        <div className="flex gap-2">
-          <Link to={`/compare?a=${run.id}`} className="btn-ghost px-3 py-2 text-xs font-mono">
-            Compare vs another run
-          </Link>
         </div>
       </div>
 

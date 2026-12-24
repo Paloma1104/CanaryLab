@@ -6,7 +6,10 @@
     <title>CanaryLab — Small Agent Reliability &amp; Security Lab</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Loaded as "print" first, so a slow font server cannot hold back the page. -->
     <link
+      media="print"
+      onload="this.media='all'"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Press+Start+2P&family=VT323&display=swap"
       rel="stylesheet"
     />

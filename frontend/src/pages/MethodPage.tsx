@@ -2,7 +2,7 @@ import { RuneDivider } from '../components/CanaryGlyph';
 
 export function MethodPage() {
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl mx-auto">
       <div>
         <h1 className="font-vt text-4xl sm:text-5xl text-text">Methodology</h1>
         <p className="text-sm text-muted mt-1">

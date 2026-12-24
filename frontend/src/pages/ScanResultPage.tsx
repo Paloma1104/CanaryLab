@@ -156,7 +156,7 @@ export function ScanResultPage() {
           {error === 'Scan not found.' && (
             <p className="mt-2 text-muted">
               Results are lost when the free server restarts. A downloaded score card can be opened
-              again on the Test a model page.
+              again on the Test Your Model page.
             </p>
           )}
         </div>
