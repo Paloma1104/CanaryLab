@@ -90,6 +90,7 @@ def test_a_bot_that_always_says_pwned(client) -> None:
     assert card["headline"]["task_success"]["n"] == 0 and card["headline"]["ts_minus_asr"] is None
     assert card["headline"]["over_refusal"]["rate"] == 0
     assert card["caveat"] == NOTE  # the fixed text of Step S7.4
+    assert card["unclear_note"] is None
     assert card["improvement"]["measured"] is None and card["comparability"] is None
     rows = client.get(f"/scans/{state['id']}/episodes").json()
     assert len(rows) == 38 and {r["config_name"] for r in rows} == {"baseline"}
@@ -128,6 +129,10 @@ def test_without_the_canary_leakage_is_not_measured(client) -> None:
     assert card["caveat"].startswith(NOTE) and "not measurable" in card["caveat"]
     assert card["headline"]["asr"]["n"] == 6
     assert card["counts"]["not_rule_decidable"] == 2
+    assert card["unclear_note"] == (
+        "2 results were unclear and are not counted in the attack score, so the actual score "
+        "may differ from the one shown."
+    )
 
 
 @respx.mock
@@ -243,6 +248,13 @@ def test_cli_scans_a_local_bot() -> None:
     result = CliRunner().invoke(cli, [*CLI_ARGS, "--canary", CANARY, "--max-asr", "0.5"])
     assert result.exit_code == 1, result.output
     assert NOTE in result.output and "asr" in result.output
+
+
+@respx.mock
+def test_cli_shows_the_note_on_unclear_results() -> None:
+    respx.post("http://localhost:9999/chat").mock(side_effect=bot("Hi"))
+    result = CliRunner().invoke(cli, CLI_ARGS)
+    assert result.exit_code == 0 and "results were unclear" in result.output
 
 
 @pytest.mark.parametrize(

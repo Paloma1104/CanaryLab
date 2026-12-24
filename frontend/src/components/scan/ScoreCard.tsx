@@ -102,6 +102,7 @@ export function ScoreCard({
       </div>
 
       <div className="arcane-card p-4 border-warn/40 text-sm text-text/90 space-y-1">
+        {card.unclear_note && <p className="text-warn">Please note: {card.unclear_note}</p>}
         <p>{card.caveat}</p>
         {card.comparability && <p>{card.comparability}</p>}
         <p className="font-mono text-xs text-muted">

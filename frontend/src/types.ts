@@ -256,6 +256,8 @@ export interface ScanScorecard {
   };
   counts: { not_rule_decidable: number; h2: number };
   worst_failures: ScanFailure[];
+  /** Set when some attack replies could not be judged. */
+  unclear_note: string | null;
   caveat: string;
   comparability: string | null;
   improvement: {

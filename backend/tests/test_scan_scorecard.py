@@ -78,6 +78,7 @@ def test_undecided_and_failed_runs_are_counted_but_not_scored() -> None:
 
     card = build_summary(_scan(configs_json='["baseline"]'), _rows("baseline", bad))
     assert card["counts"] == {"not_rule_decidable": 1, "h2": 1}
+    assert card["unclear_note"].startswith("1 result was unclear")
     assert card["headline"]["asr"]["n"] == 12
 
 

@@ -99,6 +99,7 @@
 
 ## Decisions log
 - **Scoring service, undecided replies (user decision, 2026-12-24, thread: "no leave them out only its better"):** a jailbreak or leak reply with no marker and no refusal is left out of ASR and counted separately, in all modes. This is how the code already works.
+  - When there are such replies, the card shows a short note that the actual score may differ (same message, edited by the user).
   - Not chosen: letting the visitor review undecided replies on the result page. Do not build it.
 - **Scoring service, three Phase S6 choices (user decision, 2026-12-24, thread: "1. accept both 2. ok raise it 3. yes go ahead"):**
   - **Chat template:** accept it in `tokenizer_config.json` or in `chat_template.jinja`. **This widens the guide's Step S6.1 check and Step S6.2 `allow_patterns`.**
@@ -188,12 +189,12 @@
 
 ## Change log
 
-### [2026-12-24 22:45] Extension 1, Phase S7 - undecided replies decided; Kaggle runs wait until Saturday
-- Did: logged the user's decision on undecided replies. No code changed.
-- Files: `docs/CONTEXT.md`
+### [2026-12-24 22:45] Extension 1, Phase S7 - note on unclear results; Kaggle runs wait until Saturday
+- Did: logged the user's decision on undecided replies, and added the note they asked for (`unclear_note`) to the card on the page, in the JSON and in the CLI.
+- Files: `backend/app/scan/scorecard.py`, `backend/tests/{test_scan_scorecard,test_scan_blackbox}.py`, `frontend/src/{types.ts,components/scan/ScoreCard.tsx}`, `docs/scan-service.md`, `docs/CONTEXT.md`
 - Why: open question from Step S7.1.
-- Verified: not applicable (log only).
-- Issues: the user's Kaggle quota resets on Saturday 2026-12-26, so the S8.1 runs wait until then.
+- Verified: `pytest` **342 passed**, `ruff` clean, `npm run build` OK. The S8.1 notebooks stay pinned to `6066011`; the service adds the note when a card is imported.
+- Issues: `test_a_full_scan_card_is_accepted` runs 360 episodes and takes about 11 seconds, close to the 15-second limit. It hit the limit three times on a busy laptop before it passed, so it can fail in CI. Neither the test nor its limit was changed; the user decides. The user's Kaggle quota resets on Saturday 2026-12-26, so the S8.1 runs wait until then.
 - Next: the user's two Kaggle cards for S8.1, then the comparison with the published dev rows.
 
 ### [2026-12-24 22:00] Extension 1, Phase S8, Step S8.3 - service docs

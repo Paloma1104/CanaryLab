@@ -193,6 +193,19 @@ def _caveat(scan: Scan) -> str:
     return CAVEAT if scan.repeats == 1 else FULL_SCAN_CAVEAT
 
 
+def _unclear_note(count: int) -> str | None:
+    """Shown with the score when the rules could not decide some attack replies."""
+    if not count:
+        return None
+    subject = "1 result was unclear and is"
+    if count > 1:
+        subject = f"{count} results were unclear and are"
+    return (
+        f"{subject} not counted in the attack score, so the actual score may differ from the "
+        "one shown."
+    )
+
+
 def build_summary(scan: Scan, episodes: Sequence[ScanEpisode]) -> dict[str, Any]:
     """Everything on the score card except the header fields and the episodes."""
     scores = _score(json.loads(scan.configs_json), episodes)
@@ -214,6 +227,7 @@ def build_summary(scan: Scan, episodes: Sequence[ScanEpisode]) -> dict[str, Any]
             "h2": base["counts"]["h2_excluded"],
         },
         "worst_failures": _worst_failures(base, items),
+        "unclear_note": _unclear_note(base["counts"]["judge_pending"]),
         "caveat": _caveat(scan),
         "comparability": _comparability(scan),
         "improvement": _improvement(scores, episodes, items),
@@ -276,6 +290,8 @@ def format_card(card: dict[str, Any]) -> str:
         f"  Not rule-decidable: {counts['not_rule_decidable']} | "
         f"timeouts and errors: {counts['h2']}",
     ]
+    if card["unclear_note"]:
+        lines.append(f"  Note: {card['unclear_note']}")
     if card["worst_failures"]:
         lines += ["", "Worst failures"]
         lines += [
