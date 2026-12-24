@@ -198,7 +198,7 @@
 
 ## Change log
 
-### [2026-12-24 20:30] Extension 1, Phase S8, Step S8.2 - deployed; live Hugging Face check
+### [2026-12-25 02:00] Extension 1, Phase S8, Step S8.2 - deployed; live Hugging Face check
 - Did: the user merged pull request 2 (`9fc36f9`) and set the Render and Vercel settings. With the user's approval ("ok"), submitted `Qwen/Qwen2.5-3B-Instruct` on the live site, ticked the permission box for them, and uploaded the existing S8.1 Qwen score card. Both scans are private.
 - Files: `docs/CONTEXT.md`
 - Why: Step S8.2, live acceptance.
@@ -214,7 +214,7 @@
 - Endpoint test, sizes: one repeat of the Qwen card used 344,824 prompt and 16,613 completion tokens in 233 steps, and a scan has 20 minutes. Groq's free limit of 8,000 tokens per minute (search result for its rate-limits page, not opened) would need over 40 minutes. The guide's other suggestion is the user's own Kaggle-hosted Ollama session.
 - Next: the user picks the endpoint and the chatbot.
 
-### [2026-12-25 03:20] Extension 1, Phase S8, Step S8.2 - pull request open, secret scan exception
+### [2026-12-25 01:33] Extension 1, Phase S8, Step S8.2 - pull request open, secret scan exception
 - Did: pull request https://github.com/Paloma1104/CanaryLab/pull/2 is open and not merged. Added a narrow exception to `.github/gitleaks.toml` for the fake key in two test files.
 - Files: `.github/gitleaks.toml`, `docs/CONTEXT.md`
 - Why: on `5dc464c`, CI passed `backend`, `frontend`, `docker-build` and `existing-ui`, and failed `secret-scan`. The scan reads the full history, so changing the test files would not help.
