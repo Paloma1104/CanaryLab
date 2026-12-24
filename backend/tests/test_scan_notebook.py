@@ -78,6 +78,7 @@ def test_a_notebook_scan_from_link_to_score_card(client, caplog) -> None:
 
     card = run_fake_notebook(notebook)
     assert card["gpu_name"] == "Fake GPU" and card["wall_time_s"] >= 0
+    assert card["chat_template"] == "model" and "chat template" not in card["caveat"]
     imported = client.post("/scans/import", content=json.dumps(card))
     assert imported.json() == {"id": scan_id, "status": "completed", "attached": True}
     state = client.get(f"/scans/{scan_id}").json()
@@ -235,11 +236,6 @@ def test_the_card_says_when_ollamas_template_was_used(client) -> None:
     client.post("/scans/import", content=json.dumps(card))
     shown = client.get(f"/scans/{scan_id}").json()["scorecard"]["caveat"]
     assert "Ollama's Llama 3.2 chat template" in shown and shown == card["caveat"]
-
-
-def test_a_card_with_the_models_own_template_has_no_such_note(client) -> None:
-    card = run_fake_notebook(_submit(client)[1])
-    assert card["chat_template"] == "model" and "chat template" not in card["caveat"]
 
 
 @pytest.mark.parametrize("llama", [False, True])
