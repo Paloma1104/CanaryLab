@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.db import init_db, make_engine
+from app.routes import scans
 from app.routes.attacks import router as items_router
 from app.routes.charts import router as charts_router
 from app.routes.reports import router as reports_router
@@ -18,12 +19,15 @@ from app.routes.runs import router as runs_router
 from app.routes.targets import router as targets_router
 from app.runner.store import HARNESS_VERSION
 
+# The only writes the scan service accepts (Extension 1, Step S1.2).
+SCAN_SERVICE_WRITES = {("POST", "/scans"), ("POST", "/scans/import")}
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Initialize SQLite tables on application startup."""
     engine = make_engine()
-    if not get_settings().read_only:
+    if not get_settings().research_read_only:
         init_db(engine)
     yield
 
@@ -44,7 +48,8 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    read_only = get_settings().read_only
+    settings = get_settings()
+    read_only = settings.read_only
 
     if read_only:
 
@@ -55,6 +60,21 @@ def create_app() -> FastAPI:
                 return JSONResponse(
                     status_code=403,
                     content={"detail": "Read-only deployment: write operations are disabled."},
+                )
+            return await call_next(request)
+
+    if settings.scan_service:
+
+        @application.middleware("http")
+        async def reject_non_scan_writes(request: Request, call_next):  # type: ignore[no-untyped-def]
+            """Scan service: every mutating request except the two scan writes is refused."""
+            if (
+                request.method not in ("GET", "HEAD", "OPTIONS")
+                and (request.method, request.url.path) not in SCAN_SERVICE_WRITES
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Scan service: only scans can be submitted here."},
                 )
             return await call_next(request)
 
@@ -72,6 +92,8 @@ def create_app() -> FastAPI:
     application.include_router(runs_router)
     application.include_router(reports_router)
     application.include_router(charts_router)
+    if settings.scan_service:
+        application.include_router(scans.router)
 
     return application
 

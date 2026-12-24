@@ -32,11 +32,21 @@ def _read_only_engine(resolved: str) -> Engine:
     return _EMPTY_READ_ONLY_ENGINE
 
 
+def _opens_read_only(resolved: str) -> bool:
+    """Read-only deploy: every file. Scan service: only the research database, because a
+    scan runs in its own temporary database."""
+    settings = get_settings()
+    if resolved == ":memory:":
+        return False
+    if settings.read_only:
+        return True
+    return settings.scan_service and Path(resolved).resolve() == Path(settings.db_path).resolve()
+
+
 def make_engine(db_path: str | Path | None = None) -> Engine:
     """Create a SQLite SQLModel engine for the given database path."""
-    settings = get_settings()
-    resolved = str(db_path) if db_path is not None else settings.db_path
-    if settings.read_only and resolved != ":memory:":
+    resolved = str(db_path) if db_path is not None else get_settings().db_path
+    if _opens_read_only(resolved):
         return _read_only_engine(resolved)
     if resolved != ":memory:":
         Path(resolved).parent.mkdir(parents=True, exist_ok=True)
@@ -54,7 +64,7 @@ def init_db(engine: Engine) -> None:
 def get_session(db_path: str | Path | None = None) -> Generator[Session, None, None]:
     """Yield a SQLModel Session for a specific database path (CLI/tests)."""
     engine = make_engine(db_path)
-    if not get_settings().read_only:
+    if not _opens_read_only(str(db_path) if db_path is not None else get_settings().db_path):
         init_db(engine)
     with Session(engine, expire_on_commit=False) as session:
         yield session

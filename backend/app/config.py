@@ -38,10 +38,17 @@ class Settings(BaseSettings):
     # Deployed demo: serve stored runs only. Write routes return 403 and the SQLite
     # file is opened read-only (an empty in-memory DB is used if the file is absent).
     read_only: bool = Field(default=False, alias="CANARYLAB_READ_ONLY")
+    # Model scoring service (Extension 1): mounts /scans; the research database is read-only.
+    scan_service: bool = Field(default=False, alias="CANARYLAB_SCAN_SERVICE")
     # Phase 12 hand-label sample file (empty = results/hand_label_sample.json in the repo).
     hand_sample_path: str = Field(default="", alias="CANARYLAB_HAND_SAMPLE_PATH")
     # Where the API looks for episode transcripts (*.jsonl, or *.jsonl.gz as shipped with the seed).
     transcripts_dir: str = Field(default="transcripts", alias="CANARYLAB_TRANSCRIPTS_DIR")
+
+    @property
+    def research_read_only(self) -> bool:
+        """True when the research database (db_path) must not be written."""
+        return self.read_only or self.scan_service
 
 
 def get_settings() -> Settings:

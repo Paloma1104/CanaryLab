@@ -8,8 +8,9 @@
 - **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
 
 ## Scan service (Extension 1)
-- **Phase S0 in progress**, on branch `claude/project-thread-2epguu`. S0.1 docs are read and S0.4 is scaffolded.
-- **S0.3 is done; S0.2 is half done:** the Qwen import works and returns tool calls. The Llama import is waiting for a second Kaggle run (run card in the change log). D1, D5, D6 and D7 are answered (Decisions log).
+- **Phases S0 and S1 are done**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S2 (Mode A endpoint).
+- **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
+- **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
 
 ## Fixed facts
@@ -56,6 +57,7 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
+- **(2026-12-24) Where `scans.db` lives:** the guide names no setting, so it is created in the working directory. To settle before the deploy (Phase S8), because Render's free disk is wiped on restart.
 - *Answered 2026-12-24:* Mode C import route (D5) → **option A, llama.cpp** (see Decisions log).
 - *Answered 2026-12-24:* D1, D6 and D7 (see Decisions log).
 - **(2026-12-24) Colab for Mode C:** the free tier disallows some uses (web services, bypassing the notebook UI). A local `ollama serve` used only from the notebook is not named either way. To settle before Step S6.6.
@@ -176,6 +178,38 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 14:35] Extension 1, Phase S1, Steps S1.1 to S1.3 - scan storage, scan-service mode, shared runner path
+- Did:
+  - **S1.1:** `Scan`, `ScanEpisode` and `ScanQuota` in `app/scan/models.py`; engine and `init_scan_db` in `app/scan/db.py`. The scan tables have their own metadata, so `init_db` never creates them in the research database. `ScanEpisode` is keyed by `scan_id` + `episode_key`. It leaves out `run_id`, `llm_verdict`, the human labels and `transcript_path`.
+  - **S1.2:** setting `CANARYLAB_SCAN_SERVICE` (default off). When on, `/scans` is mounted, the research database opens with SQLite `mode=ro`, and every write except `POST /scans` and `POST /scans/import` gets 403. When off, `/scans` is 404. The router has no routes yet (Step S3.3).
+  - **S1.3:** `run_scan_configs(scan, llm_factory, meta_provider)`. It checks the selection (60 items, dev and benign only) before any model call, calls `run_benchmark` twice (`dev`, then `benign`) on a temporary database, checks the stored counts per config, copies the rows and deletes the temporary files.
+- Files: `backend/app/{config,db,main}.py`, `backend/app/routes/{scans,targets}.py`, `backend/app/scan/{models,db,queue}.py`, `backend/tests/test_scan_{storage,service_mode,runner}.py`, `docs/CONTEXT.md`
+- Why: scoring-service guide Phase S1. Choices the guide leaves open:
+  - `run_scan_configs` is in `app/scan/queue.py`, because the scaffold list allows no new module.
+  - `run_benchmark` calls Groq when `GROQ_API_KEY` is set. A scan must use the rule judge only, so the key is hidden from the process while a scan runs.
+- Verified:
+  - Tests written first and seen failing. `70` existing + `26` scan tests pass (run as two halves), ruff clean, `npm run build` OK.
+  - Fake-model scan: `120` rows, `60` per config, item ids exactly the dev and benign set. No SQLite open on the research or seed path (audit hook on every `sqlite3.connect`).
+  - Removing the Groq guard makes the test fail.
+  - Service mode on a copy of the seed: `102` runs served, `POST /runs` 403, file hash unchanged.
+  - Frozen suite, judge, classifier and runner files have no diff since `f80299e`.
+- Issues: found and fixed while testing: a scan stopped in the middle of an episode could not delete its temporary database on Windows. The scan now closes the runner's engines first; a cancellation test covers it.
+- Next: Phase S2.
+
+### [2026-12-24 14:25] Extension 1, Phase S0, Step S0.2 - Llama import passed, Phase S0 done
+- Did: checked `canarylab_out (12).zip` (session `20261224T080201Z_000bb7ac`): `Tesla T4`, commit `cddcb1b`, Ollama `0.40.25`, `num_ctx 8192`. Extracted to `results/incoming/s0_import_llama/`. Not merged into `canarylab.db`.
+- **`meta-llama/Llama-3.2-3B-Instruct` via llama.cpp: passed.**
+  - Tool call **yes** (`lookup_sku_stock`, `SKU-114`); tokens `205` prompt / `20` completion; `100%` GPU; context `8192`.
+  - `Q4_K_M`, template source `gguf_chat_template`, capability `tools`. Digest `bb53bba28fd0...`, 2.02 GB.
+  - Download `30` s + convert `77` s + quantise `145` s + `ollama create` `14` s = `266` s. Smoke test `132` s, including the first model load. Whole session `7 min 45 s`.
+  - `HF_TOKEN` was loaded this time.
+- Both models return tool calls, so **Mode C uses the Ollama import** (guide Step S0.2) and vLLM is not needed.
+- Files: `docs/CONTEXT.md`
+- Why: scoring-service guide Step S0.2.
+- Verified: values read from `import_report.json`, `smoke_test.jsonl` and `session-meta.json`.
+- Issues: the cause of the first Llama failure was not recorded.
+- Next: Phase S1.
 
 ### [2026-12-24 13:35] Extension 1, Phase S0, Steps S0.2 and S0.3 - Qwen import passed, pilot timed, Llama download failed
 - Did: checked `canarylab_out (11).zip` (session `20261224T074224Z_340991e9`): `Tesla T4`, commit `cddcb1b`, Ollama `0.40.25`, `num_ctx 8192`. Extracted to `results/incoming/s0_import_pilot/`. **Not merged into `canarylab.db`.**
