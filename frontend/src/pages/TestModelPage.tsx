@@ -235,7 +235,7 @@ function ScanForm() {
   };
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6">
       <div role="tablist" aria-label="What to test" className="flex flex-wrap gap-2">
         {TABS.map((tab) => (
           <button
@@ -325,10 +325,10 @@ function ScanForm() {
 
 export function TestModelPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-3xl mx-auto">
       <div>
-        <h1 className="font-vt text-4xl sm:text-5xl text-text">Test a model</h1>
-        <p className="text-sm text-muted mt-1 max-w-3xl">
+        <h1 className="font-vt text-4xl sm:text-5xl text-text">Test Your Model</h1>
+        <p className="text-sm text-muted mt-1">
           Score your own tool-using model on reliability and prompt-injection resistance with a quick
           scan of 60 development items. Each visitor can start three scans per day.
         </p>

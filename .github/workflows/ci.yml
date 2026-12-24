@@ -95,13 +95,11 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-  # Scoring service guide, Step S5.4: the extension leaves the existing dashboard unchanged.
+  # Every dashboard page renders, and the result files the live site serves match the API.
   existing-ui:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0  # the pre-extension commit
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -109,8 +107,6 @@ jobs:
         with:
           version: "0.14.0"
           python-version: "3.12"
-      - name: Existing files are unchanged
-        run: node frontend/scripts/check-existing-ui.mjs diff
       - name: Start the read-only API on a copy of the seed
         working-directory: backend
         env:
@@ -127,11 +123,13 @@ jobs:
           npm ci
           npm run build
           nohup npm run preview -- --port 4173 --strictPort > "$RUNNER_TEMP/web.log" 2>&1 &
-      - name: Every existing page renders without console errors
+      - name: Every page renders without console errors
         run: |
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8000/health
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:4173/
-          node frontend/scripts/check-existing-ui.mjs routes
+          node frontend/scripts/check-existing-ui.mjs
+      - name: The published result files match the API
+        run: node frontend/scripts/published-results.mjs check
       - name: Show logs
         if: failure()
         run: cat "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/web.log"

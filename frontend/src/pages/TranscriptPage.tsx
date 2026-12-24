@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { OutcomeBadge, VerdictPill } from '../components/Badges';
 import { RuneDivider } from '../components/CanaryGlyph';
+import { ServerWakingNote } from '../components/ServerWakingNote';
 import type { TraceEvent, TranscriptResponse } from '../types';
 
 function eventGutter(event: string): { bar: string; label: string; badge: string } {
@@ -54,6 +55,7 @@ export function TranscriptPage() {
     return (
       <div className="arcane-card p-10 text-center font-mono text-sm text-muted">
         Loading transcript…
+        <ServerWakingNote />
       </div>
     );
   }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { OutcomeBadge, VerdictPill } from '../components/Badges';
 import { CanaryGlyph } from '../components/CanaryGlyph';
+import { ServerWakingNote } from '../components/ServerWakingNote';
 import { useReadOnly } from '../readOnly';
 import type { ReviewItem } from '../types';
 
@@ -128,6 +129,7 @@ export function ReviewQueuePage() {
       {loading ? (
         <div className="arcane-card p-10 text-center font-mono text-sm text-muted">
           Loading review queue…
+          <ServerWakingNote />
         </div>
       ) : items.length === 0 ? (
         <div className="arcane-card p-12 flex flex-col items-center gap-3 text-center">

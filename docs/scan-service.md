@@ -1,6 +1,6 @@
 # CanaryLab scan service
 
-The **Test a model** tab scores your own model or chatbot with CanaryLab's development items. The same scans run from the command line with `canarylab scan`.
+The **Test Your Model** tab scores your own model or chatbot with CanaryLab's development items. The same scans run from the command line with `canarylab scan`.
 
 ## What each mode measures
 

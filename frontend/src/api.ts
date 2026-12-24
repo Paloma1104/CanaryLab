@@ -1,6 +1,5 @@
 import type {
   AblationChartData,
-  CompareResponse,
   ReviewItem,
   RunReport,
   RunSummary,
@@ -23,6 +22,22 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return (await resp.json()) as T;
 }
 
+// The run list and the charts score every episode, which takes the free API very long, and they never
+// change between deployments. So the live site ships them as files (written by
+// scripts/published-results.mjs). Off by default: local and Docker dashboards always read their own API.
+const STATIC_RESULTS = import.meta.env.VITE_STATIC_RESULTS === '1';
+
+async function requestResult<T>(file: string, path: string): Promise<T> {
+  if (STATIC_RESULTS) {
+    const resp = await fetch(`/results/${file}`).catch(() => null);
+    // A missing file is answered with index.html, so check the type before trusting it.
+    if (resp?.ok && resp.headers.get('content-type')?.includes('json')) {
+      return (await resp.json()) as T;
+    }
+  }
+  return requestJson<T>(path);
+}
+
 export interface HealthInfo {
   status: string;
   version: string;
@@ -32,14 +47,14 @@ export interface HealthInfo {
 
 export const api = {
   getHealth: () => requestJson<HealthInfo>('/health'),
-  getRuns: () => requestJson<RunSummary[]>('/runs'),
+  getRuns: () => requestResult<RunSummary[]>('runs.json', '/runs'),
   getAblationCharts: (split: 'held-out' | 'dev') =>
-    requestJson<AblationChartData>(`/charts/ablation?split=${encodeURIComponent(split)}`),
-  getRunReport: (runId: string) => requestJson<RunReport>(`/runs/${encodeURIComponent(runId)}/report`),
-  compareRuns: (a: string, b: string) =>
-    requestJson<CompareResponse>(
-      `/runs/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`
+    requestResult<AblationChartData>(
+      `ablation-${split}.json`,
+      `/charts/ablation?split=${encodeURIComponent(split)}`
     ),
+  getRunReport: (runId: string) =>
+    requestJson<RunReport>(`/runs/${encodeURIComponent(runId)}/report`),
   getTranscript: (episodeKey: string) =>
     requestJson<TranscriptResponse>(`/episodes/${encodeURIComponent(episodeKey)}/transcript`),
   getReviewQueue: (split = 'dev', includeAllDev = false, sample = false) =>

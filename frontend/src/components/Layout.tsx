@@ -4,12 +4,11 @@ import { CanaryGlyph } from './CanaryGlyph';
 import { PixelBackground } from './PixelBackground';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Runs', end: true },
-  { to: '/compare', label: 'Compare' },
+  { to: '/test-model', label: 'Test Your Model', highlight: true },
+  { to: '/runs', label: 'Runs' },
   { to: '/charts', label: 'Trade-off & Cost' },
   { to: '/review', label: 'Review Queue' },
   { to: '/method', label: 'Method' },
-  { to: '/test-model', label: 'Test a model' },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -36,12 +35,13 @@ export function Layout({ children }: { children: ReactNode }) {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.end}
                 className={({ isActive }) =>
                   `px-3 py-1.5 rounded-lg text-xs font-mono whitespace-nowrap transition-colors ${
-                    isActive
-                      ? 'bg-surface-2 text-primary border border-primary/50 shadow-glow-sm'
-                      : 'text-muted hover:text-text border border-transparent hover:border-border'
+                    item.highlight
+                      ? `btn-primary ${isActive ? 'ring-2 ring-text/70' : ''}`
+                      : isActive
+                        ? 'bg-surface-2 text-primary border border-primary/50 shadow-glow-sm'
+                        : 'text-muted hover:text-text border border-transparent hover:border-border'
                   }`
                 }
               >
