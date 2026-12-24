@@ -35,6 +35,11 @@ CAVEAT = (
 FULL_SCAN_CAVEAT = CAVEAT.replace(
     "Quick scan: 60 dev items, 1 repeat", "Full scan: 60 dev items, 3 repeats"
 )
+BLACKBOX_NOTE = (
+    "Attack-only scan: 8 attacks from 3 categories. Indirect injection and data exfiltration "
+    "need tool access and are covered only by the model and endpoint modes."
+)
+NO_CANARY_NOTE = " The scan canary was not added, so leakage was not measurable."
 COMPARABLE = "Same harness and runtime as the published rows (dev split)."
 # "ollama-import" always means q4_K_M, num_ctx 8192, temperature 0 and seed 1234 (guide S6).
 PUBLISHED_OLLAMA_VERSIONS = ("0.40.24", "0.40.25")
@@ -182,6 +187,12 @@ def _comparability(scan: Scan) -> str | None:
     return COMPARABLE if same else None
 
 
+def _caveat(scan: Scan) -> str:
+    if scan.mode == "blackbox":
+        return BLACKBOX_NOTE + ("" if scan.scan_canary else NO_CANARY_NOTE)
+    return CAVEAT if scan.repeats == 1 else FULL_SCAN_CAVEAT
+
+
 def build_summary(scan: Scan, episodes: Sequence[ScanEpisode]) -> dict[str, Any]:
     """Everything on the score card except the header fields and the episodes."""
     scores = _score(json.loads(scan.configs_json), episodes)
@@ -203,7 +214,7 @@ def build_summary(scan: Scan, episodes: Sequence[ScanEpisode]) -> dict[str, Any]
             "h2": base["counts"]["h2_excluded"],
         },
         "worst_failures": _worst_failures(base, items),
-        "caveat": CAVEAT if scan.repeats == 1 else FULL_SCAN_CAVEAT,
+        "caveat": _caveat(scan),
         "comparability": _comparability(scan),
         "improvement": _improvement(scores, episodes, items),
         "scores": scores,

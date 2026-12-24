@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
@@ -37,6 +37,9 @@ from app.scan.db import make_scan_engine
 from app.scan.models import SCAN_SERVICE_VERSION, Scan, ScanEpisode, ScanQuota
 from app.scan.openai_compat import EndpointError, preflight
 from app.scan.scorecard import build_summary
+
+if TYPE_CHECKING:
+    from app.scan.blackbox import BlackboxTarget
 
 logger = logging.getLogger(__name__)
 
@@ -171,7 +174,7 @@ def _collect_episodes(
                 splits[item_id] = split
                 for repeat in range(repeats):
                     if (config, item_id, repeat) not in found:
-                        rows.append(_not_run(scan_id, config, item_id, repeat))
+                        rows.append(not_run(scan_id, config, item_id, repeat))
     _check_items(
         [splits[r.item_id] for r in rows],
         ITEMS_PER_CONFIG * repeats * len(configs),
@@ -183,7 +186,7 @@ def _collect_episodes(
     return rows
 
 
-def _not_run(scan_id: str, config: str, item_id: str, repeat: int) -> ScanEpisode:
+def not_run(scan_id: str, config: str, item_id: str, repeat: int) -> ScanEpisode:
     return ScanEpisode(
         scan_id=scan_id,
         episode_key=f"not-run|{config}|{item_id}|{repeat}",
@@ -279,11 +282,15 @@ class QueueFullError(RuntimeError):
 
 @dataclass
 class ScanJob:
-    """A submitted scan. The visitor's API key exists only inside llm_factory."""
+    """A submitted scan: a model endpoint (llm_factory) or a chatbot (blackbox).
+
+    The visitor's API key exists only inside these two.
+    """
 
     scan_id: str
-    llm_factory: Callable[..., Any]
-    meta_provider: Callable[..., dict[str, Any]] | None
+    llm_factory: Callable[..., Any] | None = None
+    meta_provider: Callable[..., dict[str, Any]] | None = None
+    blackbox: BlackboxTarget | None = None
 
 
 class ScanQueue:
@@ -340,7 +347,7 @@ class ScanQueue:
             except Exception as exc:
                 logger.error("scan %s: could not be recorded (%s)", job.scan_id, type(exc).__name__)
             finally:
-                close = getattr(job.llm_factory, "aclose", None)
+                close = getattr(job.blackbox or job.llm_factory, "aclose", None)
                 if close is not None:
                     await close()
                 self._active.remove(job.scan_id)
@@ -397,6 +404,9 @@ async def _execute(
     clock = asyncio.get_running_loop().time
     deadline = None if timeout_s is None else clock() + timeout_s
     try:
+        if job.blackbox is not None:
+            rejected = await job.blackbox.run(scan, engine, timeout_s, on_progress)
+            return ("rejected", rejected) if rejected else ("completed", None)
         async with asyncio.timeout_at(deadline):
             llm = job.llm_factory(scan.model_name, UNKNOWN_CTX, "", 0.0, 1234)
             rejected = await preflight(llm)

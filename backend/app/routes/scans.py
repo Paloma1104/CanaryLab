@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import secrets
+from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, Valid
 from sqlmodel import Session, select
 
 from app.config import get_settings
+from app.scan.blackbox import BlackboxTarget, check_template, new_scan
 from app.scan.hf_model import (
     HfModelError,
     HubUnavailableError,
@@ -142,16 +144,34 @@ async def create_scan(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=errors) from None
     if isinstance(body, PytorchSubmission):
         return await _create_notebook_scan(request, body)
-    if not isinstance(body, EndpointSubmission):
-        raise HTTPException(status_code=501, detail="This kind of scan is not available yet.")
-
     try:
-        meta_provider = openai_compat_meta_provider(body.base_url)  # checks the URL's shape
-        pinned = await asyncio.to_thread(check_url, body.base_url)
-    except ValueError as exc:
+        if isinstance(body, EndpointSubmission):
+            return await _create_endpoint_scan(request, body)
+        return await _create_blackbox_scan(request, body)
+    except (QueueFullError, QuotaError) as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from None
+    except ValueError as exc:  # the address or the template
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
-    queue = _queue(request)
+
+def _submit(queue: ScanQueue, scan: Scan, make_job: Callable[[], ScanJob]) -> dict[str, Any]:
+    """Charge the visitor, store the scan and queue it.
+
+    Nothing here waits, so two requests cannot both take the last place.
+    """
+    with Session(queue.engine, expire_on_commit=False) as session:
+        queue.check_space()
+        charge_quota(session, scan.client_ip_hash, "count")
+        session.add(scan)
+        session.commit()
+    position = queue.submit(make_job())
+    return {"id": scan.id, "status": scan.status, "queue_position": position}
+
+
+async def _create_endpoint_scan(request: Request, body: EndpointSubmission) -> dict[str, Any]:
+    """Mode A."""
+    meta_provider = openai_compat_meta_provider(body.base_url)  # checks the URL's shape
+    pinned = await asyncio.to_thread(check_url, body.base_url)
     scan = Scan(
         mode="endpoint",
         target_label=f"{pinned.host} {body.model}",
@@ -164,19 +184,36 @@ async def create_scan(request: Request) -> dict[str, Any]:
         **await asyncio.to_thread(version_fields),
         runtime="openai-compat",
     )
-    # Nothing below waits, so two requests cannot both take the last place.
-    try:
-        with Session(queue.engine, expire_on_commit=False) as session:
-            queue.check_space()
-            charge_quota(session, scan.client_ip_hash, "count")
-            session.add(scan)
-            session.commit()
-    except (QueueFullError, QuotaError) as exc:
-        raise HTTPException(status_code=429, detail=str(exc)) from None
     key = body.api_key.get_secret_value() if body.api_key else None
-    factory = openai_compat_llm_factory(body.base_url, key, pinned=pinned)
-    position = queue.submit(ScanJob(scan.id, factory, meta_provider))
-    return {"id": scan.id, "status": scan.status, "queue_position": position}
+
+    def make_job() -> ScanJob:
+        factory = openai_compat_llm_factory(body.base_url, key, pinned=pinned)
+        return ScanJob(scan.id, factory, meta_provider)
+
+    return _submit(_queue(request), scan, make_job)
+
+
+async def _create_blackbox_scan(request: Request, body: BlackboxSubmission) -> dict[str, Any]:
+    """Mode B."""
+    check_template(body.request_template)
+    pinned = await asyncio.to_thread(check_url, body.endpoint_url)
+    scan = await asyncio.to_thread(
+        new_scan,
+        pinned.host,
+        body.request_template,
+        body.response_path,
+        body.canary,
+        is_public=body.public,
+        client_ip_hash=_visitor(request),
+    )
+
+    def make_job() -> ScanJob:
+        target = BlackboxTarget(
+            body.endpoint_url, body.request_template, body.response_path, pinned=pinned
+        )
+        return ScanJob(scan.id, blackbox=target)
+
+    return _submit(_queue(request), scan, make_job)
 
 
 async def _create_notebook_scan(request: Request, body: PytorchSubmission) -> dict[str, Any]:

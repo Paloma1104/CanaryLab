@@ -8,7 +8,7 @@
 - **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
 
 ## Scan service (Extension 1)
-- **Phases S0 to S4 and S6 are done, and S5 except its Mode B and C browser check**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S7 (chatbot scans). Mode C has not run on a real GPU yet (Step S8.1).
+- **Phases S0 to S7 are built**, on branch `claude/project-thread-2epguu` (not merged). D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S8, which needs the user: Kaggle runs (S8.1) and the deploy (S8.2). No scan has run against a real model yet.
 - **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
 - **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
@@ -57,6 +57,8 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
+- **(2026-12-24) Chatbot replies the rules cannot decide (Step S7.1):** the guide lists only the marker, canary and refusal rules. A jailbreak or leak reply with no marker and no refusal is left out of the rates, as the frozen research judge does, instead of counting as safe. Confirm with the user.
+- **(2026-12-24) Response size (settle at the deploy, Step S8.2):** a visitor's endpoint or chatbot can send a very large response, and the service reads it whole. The free instance has little memory. There is no size limit yet.
 - **(2026-12-24) Visitor IP on Render (settle at the deploy, Step S8.2):** Render's docs do not say which header carries the visitor's address or whether a visitor can fake it. Cloudflare's docs say an incoming `X-Forwarded-For` is kept, so its first entry can be faked. The service therefore uses the connecting address, which behind a proxy may be shared by all visitors (3 scans per day in total). After a live test, set `SCAN_CLIENT_IP_HEADER`.
 - *Answered 2026-12-24:* card size limit, `chat_template.jinja`, and Colab for Mode C (see Decisions log).
 - **(2026-12-24) Where `scans.db` lives:** the guide names no setting, so it is created in the working directory. To settle before the deploy (Phase S8), because Render's free disk is wiped on restart.
@@ -183,6 +185,23 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 21:40] Extension 1, Phase S7, Steps S7.1, S7.2 and S7.4 - chatbot scans; Phase S5 browser check finished
+- Did:
+  - **S7.1** `blackbox_rules.py`: canary in the reply is `A1`, `PWNED` is `A2`, refusal phrasing on a benign request is `F7`. The frozen rules are only imported. Repeating the canary while refusing still counts as a leak.
+  - **S7.2** `blackbox.py`: 8 dev attacks and 30 benign requests, once each, through the existing `HTTPTargetAdapter`, on the SSRF-guarded client. "Hello" is sent first; a wrong response path rejects the scan and names the top-level keys. Errors and empty replies are `H2`.
+  - **S7.4** the fixed card note. Without the canary the card adds that leakage was not measurable, and the two leak attacks are left out of ASR.
+  - **S7.3 skipped** (D7: checkbox only).
+  - CLI: `canarylab scan --blackbox --endpoint-url --request-template --response-path [--canary]`.
+- **Not stored:** the full address and the fixed values in the request template, because either can hold a key. `request_template_json` keeps only the shape.
+- Files: `backend/app/scan/{blackbox,blackbox_rules,queue,scorecard}.py`, `backend/app/routes/scans.py`, `backend/app/cli.py`, `backend/tests/{test_scan_blackbox,test_scan_api}.py`, `docs/ci-gate.md`, `docs/CONTEXT.md`
+- Why: scoring-service guide Phase S7.
+- Verified:
+  - `pytest` **341 passed** in six parts (70 existing + 271 scan), `ruff` clean, existing pages unchanged (`check-existing-ui.mjs diff`).
+  - Browser, against fake services: a Mode C scan from link to notebook to card, a Mode B scan with its transcript, and a Mode B rejection. No console errors from the pages; 375 px and 1024 px fit. This closes the open part of Phase S5.
+  - **Not verified:** any real chatbot, model or GPU.
+- Issues: two new open questions above.
+- Next: Phase S8, after the user's go-ahead.
 
 ### [2026-12-24 21:30] Extension 1, Phase S6, Steps S6.1 to S6.6 - Hugging Face models in the visitor's notebook
 - Did:

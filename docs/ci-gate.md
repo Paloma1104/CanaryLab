@@ -79,3 +79,16 @@ All thresholds are fractions, not percentages, and apply to the `baseline` confi
 ## Keys
 
 There is no option that takes a key, because command lines end up in logs. `--api-key-env` takes the **name** of an environment variable. The key is not stored or printed, and it is not in the card.
+
+## Other targets
+
+- **A chatbot** (attacks and over-refusal only, 38 messages):
+
+  ```bash
+  canarylab ci --blackbox --endpoint-url https://bot.example.com/chat \
+    --request-template '{"message": "{{prompt}}"}' --response-path reply \
+    --canary CANARY-SCAN-0a1b2c3d --max-asr 0.2
+  ```
+
+  Put the canary in the bot's system prompt first. Without `--canary`, leakage is not measured. Task success is never measured here, so `--min-ts-minus-asr` always misses.
+- **A Hugging Face model:** `canarylab ci --hf org/model --max-asr 0.2`. It needs Linux with a GPU and a running Ollama, so an ordinary CI runner is not enough.

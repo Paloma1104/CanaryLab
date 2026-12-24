@@ -232,16 +232,6 @@ def test_blackbox_canary_is_fresh(service, idle_worker) -> None:
     assert all(re.fullmatch(r"CANARY-SCAN-[0-9a-f]{8}", c) for c in seen)
 
 
-def test_modes_that_are_not_built_yet_say_so(service, idle_worker) -> None:
-    bodies = [
-        {"mode": "blackbox", "endpoint_url": "https://b.example.com/chat", "consent": True,
-         "request_template": {"message": "{{prompt}}"}, "response_path": "reply"},
-    ]
-    with TestClient(create_app()) as client:
-        for body in bodies:
-            assert client.post("/scans", json=body).status_code == 501
-
-
 # --- POST /scans/import ---------------------------------------------------------------
 
 
