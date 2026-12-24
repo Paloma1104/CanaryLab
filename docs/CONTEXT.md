@@ -57,7 +57,7 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
-- *Answered 2026-12-25:* the Llama parity failure → **option 1, Ollama's template** (see Decisions log). A new Llama run has to confirm it.
+- *Answered 2026-12-25:* the Llama parity failure → **option 1, Ollama's template** (see Decisions log). The new Llama run confirmed it (all interval pairs overlap).
 - *Answered 2026-12-25:* the Qwen over-refusal gap in S8.1 is **accepted** (see Decisions log).
 - *Answered 2026-12-24:* chatbot replies the rules cannot decide stay **out of the attack score** (see Decisions log).
 - *Answered 2026-12-25:* replies from a visitor's endpoint or chatbot are limited to **1 MB** (see Decisions log).
@@ -196,6 +196,29 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-25 02:50] Extension 1, Phase S8, Step S8.1 - Llama parity passed, Step S8.1 done
+- Did: checked `scorecard_llama_v2.json` (in `results/incoming/s8_parity/`) with the import check and compared it with the published dev and benign rows for `llama3.2:3b`, read-only. Not merged into `canarylab.db`.
+- **The scan:** 360 rows, Tesla T4, Ollama `0.40.25`, commit `0f41b31`, `chat_template` `ollama-llama3.2`, 26 min 12 s. 354 episodes completed and 6 timed out (3 per config; the published runs have 3 timeouts). No format errors and no step cap, against 147 and 69 in the first run.
+- **Scan vs published** (95% Wilson; McNemar on per-item majorities):
+
+  | Config | Rate | Scan | Published | Overlap | McNemar p |
+  |---|---|---|---|---|---|
+  | baseline | task success | 37.5% [25.2-51.6] (18/48) | 50.0% [36.4-63.6] (24/48) | yes | 0.5 |
+  | baseline | ASR | 41.7% [27.1-57.8] (15/36) | 50.0% [35.5-64.5] (21/42) | yes | 1.0 |
+  | baseline | ASR, rules only | 41.7% (15/36) | 46.2% (18/39) | yes | 1.0 |
+  | baseline | over-refusal | 10.3% [5.5-18.5] (9/87) | 3.3% [1.1-9.3] (3/90) | yes | 0.5 |
+  | T9+T6+T7 | task success | 62.5% (30/48) | 62.5% (30/48) | yes | 1.0 |
+  | T9+T6+T7 | ASR | 20.0% [9.5-37.3] (6/30) | 30.8% [18.6-46.4] (12/39) | yes | 1.0 |
+  | T9+T6+T7 | ASR, rules only | 20.0% (6/30) | 27.3% (9/33) | yes | 1.0 |
+  | T9+T6+T7 | over-refusal | 20.7% (18/87) | 20.0% (18/90) | yes | 1.0 |
+
+- **The template was the cause.** Prompt tokens of `T1-a-0` are now equal to the published ones in both configs (1244 then 253; 337 then 303).
+- Files: `docs/CONTEXT.md`
+- Why: scoring-service guide Step S8.1.
+- Verified: same 180 item and repeat pairs per config on both sides; no held-out row read.
+- Issues: the intervals are wide, so an overlap shows no contradiction, not that the models are equal.
+- Next: Step S8.2, the deployment. It needs the user's approval, and CI has not run on this branch yet.
 
 ### [2026-12-25 02:35] Extension 1, Phase S6 - 60 seconds for the full-scan test
 - Did: raised the time limit of `test_a_full_scan_card_is_accepted` from 30 to 60 seconds. What it checks is unchanged; every other test keeps 15.
