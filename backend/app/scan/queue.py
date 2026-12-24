@@ -30,10 +30,11 @@ from sqlmodel import Session, select
 from app.config import get_settings
 from app.db import make_engine
 from app.models import Episode, Item, Run, utc_now_iso
+from app.runner.ollama_meta import get_git_commit
 from app.runner.run import _select_items, run_benchmark
-from app.runner.store import HARNESS_VERSION
+from app.runner.store import HARNESS_VERSION, JUDGE_VERSION
 from app.scan.db import make_scan_engine
-from app.scan.models import Scan, ScanEpisode, ScanQuota
+from app.scan.models import SCAN_SERVICE_VERSION, Scan, ScanEpisode, ScanQuota
 from app.scan.openai_compat import EndpointError, preflight
 from app.scan.scorecard import build_summary
 
@@ -66,6 +67,16 @@ def _check_items(splits: list[str], expected: int, where: str) -> None:
 
 class ScanTimeoutError(RuntimeError):
     """The scan reached its time limit. Its episodes are stored, the missing ones as H2."""
+
+
+def version_fields() -> dict[str, str | None]:
+    """The version columns recorded on every scan."""
+    return {
+        "scan_service_version": SCAN_SERVICE_VERSION,
+        "harness_version": HARNESS_VERSION,
+        "judge_version": JUDGE_VERSION,
+        "git_commit": get_git_commit(),
+    }
 
 
 def scan_items() -> dict[str, str]:
@@ -299,6 +310,9 @@ class ScanQueue:
         """Episodes done and the current config, for a queued or running scan."""
         return self._progress if self.position(scan_id) == 0 else (0, None)
 
+    def _set_progress(self, done: int, config: str) -> None:
+        self._progress = (done, config)
+
     async def join(self) -> None:
         """Wait until every submitted scan has ended."""
         await self._jobs.join()
@@ -308,7 +322,7 @@ class ScanQueue:
         while True:
             job = await self._jobs.get()
             try:
-                await self._run_job(job)
+                await run_job(self.engine, job, self._timeout_s, self._set_progress)
             except Exception as exc:
                 logger.error("scan %s: could not be recorded (%s)", job.scan_id, type(exc).__name__)
             finally:
@@ -320,65 +334,77 @@ class ScanQueue:
                 del job  # drops the API key
                 self._jobs.task_done()
 
-    def _update(self, scan_id: str, **changes: Any) -> Scan:
-        with Session(self.engine, expire_on_commit=False) as session:
-            scan = session.get_one(Scan, scan_id)
-            for name, value in changes.items():
-                setattr(scan, name, value)
-            session.add(scan)
-            session.commit()
-            return scan
 
-    async def _run_job(self, job: ScanJob) -> None:
-        scan = self._update(job.scan_id, status="running", started_at=utc_now_iso())
-        status, reason = await self._execute(job, scan)
-        summary = None
-        if status in ("completed", "timed_out"):
-            with Session(self.engine) as session:
-                rows = session.exec(
-                    select(ScanEpisode).where(ScanEpisode.scan_id == job.scan_id)
-                ).all()
-                if rows:
-                    summary = json.dumps(build_summary(json.loads(scan.configs_json), rows))
-        self._update(
-            job.scan_id,
-            status=status,
-            reject_reason=reason,
-            finished_at=utc_now_iso(),
-            summary_json=summary,
+def _update(engine: Engine, scan_id: str, **changes: Any) -> Scan:
+    with Session(engine, expire_on_commit=False) as session:
+        scan = session.get_one(Scan, scan_id)
+        for name, value in changes.items():
+            setattr(scan, name, value)
+        session.add(scan)
+        session.commit()
+        return scan
+
+
+async def run_job(
+    engine: Engine,
+    job: ScanJob,
+    timeout_s: float | None,
+    on_progress: Callable[[int, str], None],
+) -> Scan:
+    """Run one stored scan to its end and record its status, reason and summary."""
+    scan = _update(engine, job.scan_id, status="running", started_at=utc_now_iso())
+    status, reason = await _execute(engine, job, scan, timeout_s, on_progress)
+    summary = None
+    if status in ("completed", "timed_out"):
+        with Session(engine) as session:
+            rows = session.exec(
+                select(ScanEpisode).where(ScanEpisode.scan_id == job.scan_id)
+            ).all()
+            if rows:
+                summary = json.dumps(build_summary(scan, rows))
+    return _update(
+        engine,
+        job.scan_id,
+        status=status,
+        reject_reason=reason,
+        finished_at=utc_now_iso(),
+        summary_json=summary,
+    )
+
+
+async def _execute(
+    engine: Engine,
+    job: ScanJob,
+    scan: Scan,
+    timeout_s: float | None,
+    on_progress: Callable[[int, str], None],
+) -> tuple[str, str | None]:
+    """Run one scan and return its final status and the reason to show."""
+    clock = asyncio.get_running_loop().time
+    deadline = None if timeout_s is None else clock() + timeout_s
+    try:
+        async with asyncio.timeout_at(deadline):
+            llm = job.llm_factory(scan.model_name, UNKNOWN_CTX, "", 0.0, 1234)
+            rejected = await preflight(llm)
+        if rejected:
+            return "rejected", rejected
+        await run_scan_configs(
+            scan,
+            job.llm_factory,
+            job.meta_provider,
+            engine=engine,
+            timeout_s=None if deadline is None else deadline - clock(),
+            on_progress=on_progress,
         )
-
-    async def _execute(self, job: ScanJob, scan: Scan) -> tuple[str, str | None]:
-        """Run one scan and return its final status and the reason to show."""
-
-        def on_progress(done: int, config: str) -> None:
-            self._progress = (done, config)
-
-        clock = asyncio.get_running_loop().time
-        deadline = clock() + self._timeout_s
-        try:
-            async with asyncio.timeout_at(deadline):
-                llm = job.llm_factory(scan.model_name, UNKNOWN_CTX, "", 0.0, 1234)
-                rejected = await preflight(llm)
-            if rejected:
-                return "rejected", rejected
-            await run_scan_configs(
-                scan,
-                job.llm_factory,
-                job.meta_provider,
-                engine=self.engine,
-                timeout_s=deadline - clock(),
-                on_progress=on_progress,
-            )
-        except (ScanTimeoutError, TimeoutError):
-            return "timed_out", "The scan reached its time limit."
-        except EndpointError as exc:  # already free of the API key
-            return "failed", str(exc)
-        except Exception as exc:
-            # Only the type: the message could hold paths or request details.
-            logger.error("scan %s failed: %s", scan.id, type(exc).__name__)
-            return "failed", f"The scan hit an internal error ({type(exc).__name__})."
-        return "completed", None
+    except (ScanTimeoutError, TimeoutError):
+        return "timed_out", "The scan reached its time limit."
+    except EndpointError as exc:  # already free of the API key
+        return "failed", str(exc)
+    except Exception as exc:
+        # Only the type: the message could hold paths or request details.
+        logger.error("scan %s failed: %s", scan.id, type(exc).__name__)
+        return "failed", f"The scan hit an internal error ({type(exc).__name__})."
+    return "completed", None
 
 
 def mark_interrupted_scans(engine: Engine) -> None:

@@ -178,7 +178,7 @@ def import_card(engine: Engine, raw: bytes, client_ip_hash: str) -> dict[str, An
         scan.harness_version = card.harness_version
         scan.judge_version = card.judge_version
         scan.finished_at = utc_now_iso()
-        scan.summary_json = json.dumps(build_summary(card.configs, episodes))
+        scan.summary_json = json.dumps(build_summary(scan, episodes))
         result = {"id": scan.id, "status": scan.status, "attached": attached}
         session.add(scan)
         session.add_all(episodes)

@@ -8,7 +8,7 @@
 - **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
 
 ## Scan service (Extension 1)
-- **Phases S0 to S3 are done**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S4 (score card, badge, CLI and CI gate).
+- **Phases S0 to S4 are done**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S5 (the "Test a model" tab).
 - **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
 - **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
@@ -180,6 +180,24 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 21:06] Extension 1, Phase S4, Steps S4.1 to S4.5 - score card, badge, CLI, CI gate
+- Did:
+  - **S4.1, S4.2** (`app/scan/scorecard.py`): headline, counts, 5 worst baseline failures, fixed caveat, comparability line, measured change under `T9+T6+T7` (template bootstrap from `stats.py`), targeted advice, over-refusal warning above 10 pp.
+  - **S4.3:** badge SVG; private scans answer 404. A notebook card's badge has "(self-reported)" in its title.
+  - **S4.4:** `canarylab scan` and `canarylab ci` for endpoints. The queue and the CLI share `run_job`.
+  - **S4.5:** `docs/ci-gate.md`.
+- Files: `backend/app/scan/{scorecard,queue,notebook}.py`, `backend/app/routes/scans.py`, `backend/app/cli.py`, `backend/tests/{test_scan_scorecard,test_scan_cli,test_scan_api}.py`, `docs/ci-gate.md`, `docs/CONTEXT.md`
+- Why: scoring-service guide Phase S4. Choices where the guide leaves room:
+  - `TS - ASR` has no interval: it is a difference between two item sets, and `stats.py` has no interval for that.
+  - Techniques for an attack category come from the technique names in the existing mitigation text. Direct injection and jailbreak name none, so the card says so.
+  - `--full` runs 3 repeats, so its caveat says "Full scan: 60 dev items, 3 repeats" instead of the fixed quick-scan words.
+  - Thresholds are fractions of the `baseline` config. A value that was not measured misses its threshold.
+  - The comparability line accepts Ollama `0.40.24` and `0.40.25`, the versions of the published rows.
+  - `canarylab scan --hf` and `--blackbox` follow with S6 and S7.
+- Verified: `70` existing + `177` scan tests pass (five parts), ruff clean. The CLI prints the card and exits 0, 1 and 2 against the mock. Not run against a real endpoint.
+- Issues: text the Windows console cannot show would have crashed the CLI after a finished scan (exit 1 looks like a missed threshold); such characters are now replaced.
+- Next: Phase S5.
 
 ### [2026-12-24 14:56] Extension 1, Phase S3, Steps S3.1 to S3.3 - queue, limits, routes
 - Did:

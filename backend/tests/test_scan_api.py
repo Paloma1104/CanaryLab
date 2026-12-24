@@ -194,6 +194,23 @@ def test_an_unfinished_scan_has_no_score_card(service, idle_worker) -> None:
         assert client.get(f"/scans/{scan_id}/badge.svg").status_code == 404  # private
 
 
+def test_badge_of_a_finished_scan_is_public_only_when_chosen(service, idle_worker, card) -> None:
+    with TestClient(create_app()) as client:
+        scan_id = _import(client, card).json()["id"]
+        assert client.get(f"/scans/{scan_id}/badge.svg").status_code == 404
+        engine = make_scan_engine()
+        with Session(engine) as s:
+            scan = s.get(Scan, scan_id)
+            scan.is_public = True
+            s.add(scan)
+            s.commit()
+        engine.dispose()
+        badge = client.get(f"/scans/{scan_id}/badge.svg")
+    assert badge.status_code == 200
+    assert badge.headers["content-type"].startswith("image/svg+xml")
+    assert "ASR" in badge.text and "self-reported" in badge.text
+
+
 def test_blackbox_canary_is_fresh(service, idle_worker) -> None:
     with TestClient(create_app()) as client:
         seen = {client.get("/scans/blackbox/canary").json()["canary"] for _ in range(3)}

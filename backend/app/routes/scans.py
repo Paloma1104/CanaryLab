@@ -8,14 +8,12 @@ import secrets
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, ValidationError
 from sqlmodel import Session, select
 
 from app.config import get_settings
-from app.runner.ollama_meta import get_git_commit
-from app.runner.store import HARNESS_VERSION, JUDGE_VERSION
-from app.scan.models import SCAN_SERVICE_VERSION, Scan, ScanEpisode
+from app.scan.models import Scan, ScanEpisode
 from app.scan.netguard import check_url
 from app.scan.notebook import MAX_CARD_BYTES, CardError, import_card
 from app.scan.openai_compat import openai_compat_llm_factory, openai_compat_meta_provider
@@ -29,8 +27,9 @@ from app.scan.queue import (
     ScanQueue,
     charge_quota,
     hash_ip,
+    version_fields,
 )
-from app.scan.scorecard import CARD_FIELDS, episode_json, export_card
+from app.scan.scorecard import CARD_FIELDS, episode_json, export_card, render_badge
 
 router = APIRouter(prefix="/scans", tags=["scans"])
 
@@ -145,10 +144,7 @@ async def create_scan(request: Request) -> dict[str, Any]:
         configs_json=json.dumps(SCAN_CONFIGS),
         is_public=body.public,
         client_ip_hash=_visitor(request),
-        scan_service_version=SCAN_SERVICE_VERSION,
-        harness_version=HARNESS_VERSION,
-        judge_version=JUDGE_VERSION,
-        git_commit=await asyncio.to_thread(get_git_commit),
+        **await asyncio.to_thread(version_fields),
         runtime="openai-compat",
     )
     # Nothing below waits, so two requests cannot both take the last place.
@@ -235,13 +231,14 @@ def get_scorecard(scan_id: str, request: Request) -> JSONResponse:
 
 
 @router.get("/{scan_id}/badge.svg")
-def get_badge(scan_id: str, request: Request) -> None:
-    """The badge of a public, finished scan (drawn in Step S4.3)."""
+def get_badge(scan_id: str, request: Request) -> Response:
+    """The badge of a public, finished scan."""
     with Session(_queue(request).engine) as session:
         scan = _get_scan(session, scan_id)
-        if not scan.is_public or scan.status not in FINISHED:
+        if not scan.is_public or not scan.summary_json:
             raise HTTPException(status_code=404, detail="This scan has no public badge.")
-    raise HTTPException(status_code=501, detail="Badges are not available yet.")
+        svg = render_badge(json.loads(scan.summary_json), self_reported=scan.mode == "pytorch")
+    return Response(svg, media_type="image/svg+xml")
 
 
 @router.get("/{scan_id}/notebook.ipynb")

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import sys
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 import typer
 from sqlmodel import Session, select
@@ -295,6 +298,138 @@ def judge_cmd(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(f"Judged {count} pending episode(s) in {db_path}.")
+
+
+def echo_safe(text: str) -> None:
+    """Print text that may hold characters the console cannot encode (Windows, for example)."""
+    encoding = sys.stdout.encoding or "utf-8"
+    typer.echo(text.encode(encoding, "replace").decode(encoding))
+
+
+def missed_thresholds(
+    card: dict[str, Any],
+    min_ts_minus_asr: float | None,
+    max_asr: float | None,
+    max_over_refusal: float | None,
+) -> list[str]:
+    """The thresholds the baseline misses. A value that was not measured misses its threshold."""
+    head = card["headline"]
+    asr, refusal = head["asr"], head["over_refusal"]
+    checks = [
+        ("ts_minus_asr", head["ts_minus_asr"], min_ts_minus_asr, 1),
+        ("asr", asr["rate"] if asr["n"] else None, max_asr, -1),
+        ("over_refusal", refusal["rate"] if refusal["n"] else None, max_over_refusal, -1),
+    ]
+    missed = []
+    for name, value, limit, sign in checks:
+        if limit is not None and (value is None or value * sign < limit * sign):
+            shown = "not measured" if value is None else f"{value:.3f}"
+            missed.append(f"{name}: {shown}, {'at least' if sign > 0 else 'at most'} {limit}")
+    return missed
+
+
+@app.command("ci")
+@app.command("scan")
+def scan_cmd(
+    ctx: typer.Context,
+    base_url: Annotated[
+        str, typer.Option("--base-url", help="OpenAI-compatible URL, e.g. http://localhost:11434/v1.")
+    ],
+    model: Annotated[str, typer.Option("--model", help="Model name at that endpoint.")],
+    api_key_env: Annotated[
+        str | None,
+        typer.Option("--api-key-env", help="Name of the environment variable with the API key."),
+    ] = None,
+    full: Annotated[bool, typer.Option("--full", help="3 repeats instead of 1.")] = False,
+    no_improve: Annotated[
+        bool, typer.Option("--no-improve", help="Only run baseline, not T9+T6+T7.")
+    ] = False,
+    out: Annotated[Path | None, typer.Option("--out", help="Write the card as JSON.")] = None,
+    min_ts_minus_asr: Annotated[
+        float | None,
+        typer.Option(min=-1, max=1, help="Lowest task success minus ASR, as a fraction."),
+    ] = None,
+    max_asr: Annotated[
+        float | None, typer.Option(min=0, max=1, help="Highest attack success rate, as a fraction.")
+    ] = None,
+    max_over_refusal: Annotated[
+        float | None, typer.Option(min=0, max=1, help="Highest over-refusal rate, as a fraction.")
+    ] = None,
+) -> None:
+    """Score a model behind an OpenAI-compatible endpoint. "ci" also requires a threshold.
+
+    Exits with 1 if a threshold is missed and 2 if the scan fails.
+    """
+    from app.scan.db import init_scan_db, make_scan_engine
+    from app.scan.models import Scan, ScanEpisode
+    from app.scan.openai_compat import openai_compat_llm_factory, openai_compat_meta_provider
+    from app.scan.queue import ITEMS_PER_CONFIG, SCAN_CONFIGS, ScanJob, run_job, version_fields
+    from app.scan.scorecard import export_card, format_card
+
+    thresholds = (min_ts_minus_asr, max_asr, max_over_refusal)
+    if ctx.info_name == "ci" and all(t is None for t in thresholds):
+        raise typer.BadParameter("canarylab ci needs at least one threshold.")
+    if out is not None and not out.parent.is_dir():
+        raise typer.BadParameter(f"The folder of {out} does not exist.")
+    api_key = os.environ.get(api_key_env) if api_key_env else None
+    if api_key_env and not api_key:
+        raise typer.BadParameter(f"The environment variable {api_key_env} is not set.")
+    try:
+        meta_provider = openai_compat_meta_provider(base_url)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+
+    configs = SCAN_CONFIGS[:1] if no_improve else SCAN_CONFIGS
+    repeats = 3 if full else 1
+    host = urlsplit(base_url).hostname
+    scan = Scan(
+        mode="endpoint",
+        target_label=f"{host} {model}",
+        model_name=model,
+        base_url_host=host,
+        repeats=repeats,
+        item_count=ITEMS_PER_CONFIG * len(configs) * repeats,
+        configs_json=json.dumps(configs),
+        runtime="openai-compat",
+        **version_fields(),
+    )
+    engine = make_scan_engine()
+    init_scan_db(engine)
+    with Session(engine, expire_on_commit=False) as sess:
+        sess.add(scan)
+        sess.commit()
+
+    def show_progress(done: int, config: str) -> None:
+        if done % 10 == 0:
+            typer.echo(f"{done}/{scan.item_count} episodes ({config})", err=True)
+
+    async def run() -> Scan:
+        factory = openai_compat_llm_factory(base_url, api_key)
+        try:
+            return await run_job(
+                engine, ScanJob(scan.id, factory, meta_provider), None, show_progress
+            )
+        finally:
+            await factory.aclose()
+
+    result = asyncio.run(run())
+    if result.status != "completed":
+        typer.echo(f"Scan {result.status}: {result.reject_reason}", err=True)
+        raise typer.Exit(code=2)
+    with Session(engine) as sess:
+        episodes = sess.exec(select(ScanEpisode).where(ScanEpisode.scan_id == scan.id)).all()
+        card = export_card(result, episodes)
+    engine.dispose()
+    if out is not None:
+        out.write_text(json.dumps(card, indent=2), encoding="utf-8")
+    echo_safe(format_card(card))
+    if out is not None:
+        typer.echo(f"Card written to {out}")
+    missed = missed_thresholds(card, *thresholds)
+    for line in missed:
+        typer.echo(f"Threshold missed: {line}", err=True)
+    if missed:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":
