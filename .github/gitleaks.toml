@@ -33,5 +33,5 @@ paths = [ '''(^|/)results/hand_label_sample\.json$''' ]
 description = "Fake API key in two scan service test files"
 condition = "AND"
 regexTarget = "line"
-regexes = [ '''^\+?KEY = "test-key-VERY-SECRET-0001"\s*$''' ]
+regexes = [ '''^\s*KEY = "test-key-VERY-SECRET-0001"\s*$''' ]
 paths = [ '''(^|/)backend/tests/(scan_helpers|test_scan_openai_compat)\.py$''' ]

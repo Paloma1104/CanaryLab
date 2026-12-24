@@ -203,6 +203,7 @@
 - Files: `.github/gitleaks.toml`, `docs/CONTEXT.md`
 - Why: on `5dc464c`, CI passed `backend`, `frontend`, `docker-build` and `existing-ui`, and failed `secret-scan`. The scan reads the full history, so changing the test files would not help.
 - Verified: the Groq prefix search finds nothing. Gitleaks' default rules, applied in Python to the lines this branch adds, flag only these two lines (22 rules use a syntax that Python does not have). The next CI run is the real check.
+  - The first version of the exception (`c93474a`) still failed: gitleaks 8.30.1 puts the preceding line break in front of the line it compares (`detect/location.go`), and the pattern allowed nothing before `KEY`. It now allows white space there.
 - Issues: none
 - Next: the CI result, then the Render and Vercel settings for the user.
 
