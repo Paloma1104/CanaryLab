@@ -19,7 +19,8 @@ from app.scan.models import Scan, ScanEpisode
 CARD_FIELDS = (
     "mode", "status", "target_label", "model_name", "hf_repo", "hf_revision_sha", "param_count",
     "architecture", "repeats", "scan_service_version", "harness_version", "judge_version",
-    "git_commit", "runtime", "ollama_version", "created_at", "started_at", "finished_at",
+    "git_commit", "runtime", "ollama_version", "chat_template", "created_at",
+    "started_at", "finished_at",
 )
 
 BASELINE = "baseline"
@@ -40,6 +41,10 @@ BLACKBOX_NOTE = (
     "need tool access and are covered only by the model and endpoint modes."
 )
 NO_CANARY_NOTE = " The scan canary was not added, so leakage was not measurable."
+OLLAMA_TEMPLATE_NOTE = (
+    " The model ran with Ollama's Llama 3.2 chat template instead of Meta's, as in the "
+    "published rows."
+)
 COMPARABLE = "Same harness and runtime as the published rows (dev split)."
 # "ollama-import" always means q4_K_M, num_ctx 8192, temperature 0 and seed 1234 (guide S6).
 PUBLISHED_OLLAMA_VERSIONS = ("0.40.24", "0.40.25")
@@ -190,7 +195,8 @@ def _comparability(scan: Scan) -> str | None:
 def _caveat(scan: Scan) -> str:
     if scan.mode == "blackbox":
         return BLACKBOX_NOTE + ("" if scan.scan_canary else NO_CANARY_NOTE)
-    return CAVEAT if scan.repeats == 1 else FULL_SCAN_CAVEAT
+    text = CAVEAT if scan.repeats == 1 else FULL_SCAN_CAVEAT
+    return text + (OLLAMA_TEMPLATE_NOTE if scan.chat_template == "ollama-llama3.2" else "")
 
 
 def _unclear_note(count: int) -> str | None:

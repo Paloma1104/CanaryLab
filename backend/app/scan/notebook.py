@@ -99,6 +99,7 @@ class Card(BaseModel):
     architecture: Label | None = None
     runtime: Literal["ollama-import"]
     ollama_version: Label | None = None
+    chat_template: Literal["model", "ollama-llama3.2"] | None = None
     git_commit: Label | None = None
     scan_service_version: str
     harness_version: str
@@ -204,6 +205,7 @@ def import_card(engine: Engine, raw: bytes, client_ip_hash: str) -> dict[str, An
         scan.item_count = len(episodes)
         scan.runtime = card.runtime
         scan.ollama_version = card.ollama_version
+        scan.chat_template = card.chat_template
         scan.git_commit = card.git_commit
         scan.scan_service_version = card.scan_service_version
         scan.harness_version = card.harness_version

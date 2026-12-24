@@ -20,6 +20,7 @@ The **Test a model** tab scores your own model or chatbot with CanaryLab's devel
 - **Only rules judge the replies.** The research also used an LLM judge. Replies that the rules cannot decide are counted separately and left out of the attack score, and the card then says that the actual score may differ. CanaryLab's hand-label audit found that its judging undercounts attacks.
 - **Do not compare a card with the published held-out results.** The published runs used other items, 3 repeats and the LLM judge.
 - **A converted model can score a little differently from Ollama's ready-made version.** We scanned `Qwen2.5-3B-Instruct` from Hugging Face and compared it with the published development results for `qwen2.5:3b`. Task success and attack success agreed within their 95% intervals. Baseline over-refusal did not: 0% (0 of 90) against 10% (9 of 90). The gap came from 3 of the 30 benign requests, each repeated 3 times. The likely cause is the conversion, but we have not proved it.
+- **Llama 3.2 models run with Ollama's chat template,** if they come with Meta's standard one. With Meta's own template, the model kept calling the same tool instead of answering. The published results used Ollama's template too, and the card says when it was used. Any other template is kept as it is.
 - **Held-out items are never used.** They are only a fair test while nobody has tuned a model or prompt on them, and a public service would expose them.
 - **Leaks from a chatbot** can only be measured if you put the scan canary in its system prompt first. Remove it afterwards.
 

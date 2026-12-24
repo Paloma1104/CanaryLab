@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import logging
 import os
@@ -17,6 +18,7 @@ import app.routes.scans as scans_routes
 import app.scan.worker_job as worker_job
 from app.main import create_app
 from app.scan.hf_model import HfModelError, HubUnavailableError, RepoInfo
+from app.scan.llama_template import OLLAMA_LLAMA_3_2, uses_meta_llama_3_2
 from app.scan.worker_job import JobParams, check_download
 from tests.fake_model import FakeScriptedResponse
 from tests.fake_notebook import (
@@ -29,6 +31,7 @@ from tests.fake_notebook import (
 
 SHA = "a" * 40
 COMMIT = "b" * 40
+META_TEMPLATE = (Path(__file__).parent / "data_meta_llama_3_2.jinja").read_text(encoding="utf-8")
 HF_TOKEN = "hf-token-VERY-SECRET-0001"
 BODY = {"mode": "pytorch", "hf_repo": "org/model", "hf_token": HF_TOKEN, "consent": True}
 
@@ -202,13 +205,53 @@ def test_the_download_check_refuses_code_and_pickles(tmp_path, files) -> None:
         check_download(_folder(tmp_path, **files))
 
 
-def test_prepare_model_imports_a_pinned_download_and_cleans_up(tmp_path, monkeypatch) -> None:
+def test_the_ollama_template_is_the_published_one() -> None:
+    digest = hashlib.sha256(OLLAMA_LLAMA_3_2.encode()).hexdigest()
+    assert digest == "966de95ca8a62200913e3f8bfbf84c8494536f1b94b49166851e76644e966396"
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({"chat_template.jinja": META_TEMPLATE}, True),
+        ({"tokenizer_config.json": json.dumps({"chat_template": META_TEMPLATE})}, True),
+        ({}, False),  # no template at all
+        ({"chat_template.jinja": META_TEMPLATE + "{# changed #}"}, False),
+        ({"tokenizer_config.json": json.dumps({"chat_template": [{"name": "x"}]})}, False),
+        # chat_template.jinja wins over the older field
+        ({"chat_template.jinja": "own",
+          "tokenizer_config.json": json.dumps({"chat_template": META_TEMPLATE})}, False),
+    ],
+)
+def test_only_metas_exact_template_is_recognised(tmp_path, files, expected) -> None:
+    assert uses_meta_llama_3_2(_folder(tmp_path, **files)) is expected
+
+
+def test_the_card_says_when_ollamas_template_was_used(client) -> None:
+    scan_id, notebook = _submit(client)
+    card = run_fake_notebook(notebook, chat_template="ollama-llama3.2")
+    assert card["chat_template"] == "ollama-llama3.2"
+    client.post("/scans/import", content=json.dumps(card))
+    shown = client.get(f"/scans/{scan_id}").json()["scorecard"]["caveat"]
+    assert "Ollama's Llama 3.2 chat template" in shown and shown == card["caveat"]
+
+
+def test_a_card_with_the_models_own_template_has_no_such_note(client) -> None:
+    card = run_fake_notebook(_submit(client)[1])
+    assert card["chat_template"] == "model" and "chat template" not in card["caveat"]
+
+
+@pytest.mark.parametrize("llama", [False, True])
+def test_prepare_model_imports_a_pinned_download_and_cleans_up(
+    tmp_path, monkeypatch, llama
+) -> None:
     commands: list[list[str]] = []
+    modelfiles: list[str] = []
     downloads: list[dict] = []
 
     def download(repo, **options) -> None:
         downloads.append({"repo": repo, **options})
-        _folder(options["local_dir"])
+        _folder(options["local_dir"], **({"chat_template.jinja": META_TEMPLATE} if llama else {}))
 
     def run(*command, **options) -> None:
         commands.append([str(c) for c in command])
@@ -216,6 +259,8 @@ def test_prepare_model_imports_a_pinned_download_and_cleans_up(tmp_path, monkeyp
         if "--outfile" in command:
             Path(command[command.index("--outfile") + 1]).write_text("gguf", encoding="utf-8")
             assert options["env"]["HF_HUB_OFFLINE"] == "1"
+        if command[0] == "ollama":
+            modelfiles.append(Path(command[-1]).read_text(encoding="utf-8"))
 
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     monkeypatch.setattr(worker_job, "get_ollama_version", lambda url: "0.40.25")
@@ -226,6 +271,7 @@ def test_prepare_model_imports_a_pinned_download_and_cleans_up(tmp_path, monkeyp
                         lambda work: (Path("convert.py"), Path("python"), Path("quantize")))
     monkeypatch.setattr(worker_job, "snapshot_download", download)
     monkeypatch.setattr(worker_job, "_run", run)
+    monkeypatch.setattr(worker_job, "_imported_template", lambda: OLLAMA_LLAMA_3_2)
 
     prepared = worker_job.prepare_model(JobParams("org/model", "main"), HF_TOKEN)
     assert (prepared.ollama_version, prepared.gpu_name) == ("0.40.25", "Tesla T4")
@@ -233,6 +279,13 @@ def test_prepare_model_imports_a_pinned_download_and_cleans_up(tmp_path, monkeyp
     assert not {"*.bin", "*.py"} - set(downloads[0]["ignore_patterns"])
     assert [c[0] for c in commands] == ["python", "quantize", "ollama"]
     assert commands[1][-1] == "Q4_K_M"
+    assert prepared.chat_template == ("ollama-llama3.2" if llama else "model")
+    assert (OLLAMA_LLAMA_3_2 in modelfiles[0]) is llama
+    assert ('PARAMETER stop "<|eot_id|>"' in modelfiles[0]) is llama
+    if llama:  # an import that lost the template must not be scanned
+        monkeypatch.setattr(worker_job, "_imported_template", lambda: "another")
+        with pytest.raises(RuntimeError, match="template"):
+            worker_job.prepare_model(JobParams("org/model", "main"), HF_TOKEN)
     assert list(tmp_path.iterdir()) == []  # no weights left behind
 
 

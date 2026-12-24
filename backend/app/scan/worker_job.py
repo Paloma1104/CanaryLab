@@ -34,6 +34,11 @@ from app.runner.ollama_meta import get_gpu_name_from_smi, get_ollama_version
 from app.runner.run import _default_llm_factory
 from app.scan.db import init_scan_db
 from app.scan.hf_model import PICKLE_SUFFIXES, RepoInfo, check_repo, parse_link
+from app.scan.llama_template import (
+    OLLAMA_LLAMA_3_2,
+    modelfile_lines,
+    uses_meta_llama_3_2,
+)
 from app.scan.models import Scan, ScanEpisode
 from app.scan.openai_compat import preflight
 from app.scan.queue import (
@@ -77,6 +82,7 @@ class Prepared:
     info: RepoInfo
     ollama_version: str
     gpu_name: str | None
+    chat_template: str = "model"  # or "ollama-llama3.2"
 
 
 def _run(*command: str | Path, **options: Any) -> None:
@@ -128,6 +134,11 @@ def _set_up_llama_cpp(work: Path) -> tuple[Path, Path, Path]:
     return repo / "convert_hf_to_gguf.py", python, quantize
 
 
+def _imported_template() -> str:
+    client = ollama.Client(host=get_settings().ollama_host)
+    return client.show(MODEL_NAME).template or ""
+
+
 def prepare_model(params: JobParams, token: str | None) -> Prepared:
     """Check, download and convert the model, then import it into the running Ollama."""
     ollama_version = get_ollama_version(get_settings().ollama_host)
@@ -145,17 +156,25 @@ def prepare_model(params: JobParams, token: str | None) -> Prepared:
             allow_patterns=ALLOW_PATTERNS, ignore_patterns=IGNORE_PATTERNS,
         )
         check_download(source)
+        llama = uses_meta_llama_3_2(source)
         offline = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
         _run(python, converter, source, "--outfile", full, "--outtype", "auto", env=offline)
         shutil.rmtree(source)
         _run(quantize, full, small, "Q4_K_M")
         full.unlink()
         modelfile = work / "Modelfile"
-        modelfile.write_text(f"FROM {small}\nPARAMETER num_ctx {NUM_CTX}\n", encoding="utf-8")
+        lines = f"FROM {small}\nPARAMETER num_ctx {NUM_CTX}\n"
+        if llama:
+            print("Using Ollama's Llama 3.2 chat template.", flush=True)
+            lines += modelfile_lines()
+        modelfile.write_text(lines, encoding="utf-8")
         _run("ollama", "create", MODEL_NAME, "-f", modelfile)
+        if llama and _imported_template().strip() != OLLAMA_LLAMA_3_2:
+            raise RuntimeError("Ollama did not keep the Llama 3.2 chat template.")
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return Prepared(info, ollama_version, get_gpu_name_from_smi())
+    template = "ollama-llama3.2" if llama else "model"
+    return Prepared(info, ollama_version, get_gpu_name_from_smi(), template)
 
 
 async def _scan(
@@ -219,6 +238,7 @@ def run_worker_job(
         configs_json=json.dumps(configs),
         runtime="ollama-import",
         ollama_version=prepared.ollama_version,
+        chat_template=prepared.chat_template,
         started_at=started_at,
         **version_fields(),
     )

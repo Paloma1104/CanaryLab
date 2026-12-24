@@ -57,7 +57,7 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
-- **(2026-12-25) S8.1 parity, Llama: failed. Do not deploy Mode C for Llama as it is.** Asked the user to choose: (1) use Ollama's own Llama 3.2 template when the repo has Meta's standard one, and say so on the card (recommended; needs a new Llama run), (2) launch with Qwen2 only, (3) keep Meta's template. **Waiting for the user.**
+- *Answered 2026-12-25:* the Llama parity failure → **option 1, Ollama's template** (see Decisions log). A new Llama run has to confirm it.
 - *Answered 2026-12-25:* the Qwen over-refusal gap in S8.1 is **accepted** (see Decisions log).
 - *Answered 2026-12-24:* chatbot replies the rules cannot decide stay **out of the attack score** (see Decisions log).
 - *Answered 2026-12-25:* replies from a visitor's endpoint or chatbot are limited to **1 MB** (see Decisions log).
@@ -100,6 +100,7 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Scoring service, Llama chat template (user decision, 2026-12-25, thread: "yes go ahead with option 1"):** a model that comes with exactly Meta's Llama 3.2 template is scanned with Ollama's own `llama3.2` template, and the card says so. Every other template is kept.
 - **Scoring service, reply size (user decision, 2026-12-25, thread: "yes add the limit"):** at most 1 MB per reply. A larger one counts as an error.
 - **Scoring service, S8.1 Qwen parity (user decision, 2026-12-25, thread: "yes just accept the diffrence"):** the baseline over-refusal gap (0/90 in the scan, 9/90 published) is accepted and explained in `docs/scan-service.md`.
   - This covers Qwen only. A gap in the Llama run needs its own decision.
@@ -194,6 +195,17 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-25 01:45] Extension 1, Phase S8, Step S8.1 - Ollama's template for Llama 3.2
+- Did: the notebook job recognises Meta's Llama 3.2 template by its SHA-256, and then writes Ollama's template and stop words into the Modelfile. After the import it reads the template back and stops if it is not the expected one. The card has a new field `chat_template`, and its caveat names the change.
+- Files: `backend/app/scan/{llama_template,worker_job,models,notebook,scorecard}.py`, `backend/tests/{test_scan_notebook,fake_notebook}.py`, `backend/tests/data_meta_llama_3_2.jinja`, `docs/scan-service.md`, `docs/CONTEXT.md`
+- Why: the Llama parity run failed (entry of 01:00).
+- **Sources (2026-12-25):**
+  - Ollama's template: registry blob `966de95ca8a6` of `llama3.2:3b`. The manifest's SHA-256 is `a80c4f17acd5...`, the digest of the published rows.
+  - Meta's template: the copy in llama.cpp `b13665`. Seven public copies of Llama 3.2 Instruct models on Hugging Face have the same text (SHA-256 `d82792f95932...`). The gated original was not read; if it differs, the job does not print "Using Ollama's Llama 3.2 chat template."
+- Verified: tests written first and seen failing. `pytest` **358 passed**, `ruff` clean. Both real cards still pass the import check. **Not verified on a GPU.**
+- Issues: a Llama model with another template keeps it and may show the same fault. `app/scan/llama_template.py` is a new module, which the guide's file list does not have.
+- Next: the user runs the new Llama notebook; then the same comparison.
 
 ### [2026-12-25 01:15] Extension 1, Phase S8, Step S8.2 - replies limited to 1 MB
 - Did: the shared HTTP client for visitors' endpoints and chatbots stops reading at 1,000,000 bytes. It asks for uncompressed replies and refuses compressed ones, because a small compressed reply can unpack to a very large one.

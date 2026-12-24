@@ -57,6 +57,7 @@ class Scan(ScanBase, table=True):
     git_commit: str | None = Field(default=None)
     runtime: str | None = Field(default=None)  # "ollama-import" | "openai-compat" | "http"
     ollama_version: str | None = Field(default=None)
+    chat_template: str | None = Field(default=None)  # Mode C: "model" | "ollama-llama3.2"
 
     created_at: str = Field(default_factory=utc_now_iso)
     started_at: str | None = Field(default=None)

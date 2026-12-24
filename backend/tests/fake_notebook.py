@@ -39,7 +39,9 @@ def scripted_factory(
     return factory
 
 
-def run_fake_notebook(notebook: dict[str, Any], llm_factory=None, **options) -> dict[str, Any]:
+def run_fake_notebook(
+    notebook: dict[str, Any], llm_factory=None, *, chat_template: str = "model", **options
+) -> dict[str, Any]:
     """Return the scorecard.json that the notebook would write."""
     p = read_parameters(notebook)
     params = JobParams(repo=p["HF_REPO"], revision=p["REVISION"], full=p["FULL"],
@@ -47,7 +49,7 @@ def run_fake_notebook(notebook: dict[str, Any], llm_factory=None, **options) -> 
 
     def prepare(params: JobParams, token: str | None) -> Prepared:
         info = RepoInfo(params.repo, params.revision, 3_000_000_000, "Qwen2ForCausalLM")
-        return Prepared(info, "0.40.25", "Fake GPU")
+        return Prepared(info, "0.40.25", "Fake GPU", chat_template)
 
     return run_worker_job(params, prepare=prepare, llm_factory=llm_factory or scripted_factory(),
                           meta_provider=lambda m, u: {"model_digest": "d"}, **options)
