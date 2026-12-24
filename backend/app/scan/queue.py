@@ -30,6 +30,7 @@ from app.scan.models import Scan, ScanEpisode
 logger = logging.getLogger(__name__)
 
 SCAN_SPLITS = ("dev", "benign")
+UNKNOWN_CTX = 0  # turns off the runner's near-limit check; stored as null
 ITEMS_PER_CONFIG = 60  # 16 dev tasks + 14 dev attacks + 30 benign requests
 
 
@@ -89,7 +90,11 @@ def _collect_episodes(
     transcripts: dict[str, str] = {}
     for file in transcripts_dir.glob("*.jsonl"):
         for line in file.read_text(encoding="utf-8").splitlines():
-            transcripts[json.loads(line)["episode_key"]] = line
+            record = json.loads(line)
+            if record["num_ctx"] == UNKNOWN_CTX:
+                record["num_ctx"] = None
+                line = json.dumps(record)
+            transcripts[record["episode_key"]] = line
 
     engine = make_engine(db_path)
     try:
@@ -131,7 +136,7 @@ async def run_scan_configs(
     The research runner writes to a temporary database, which is always deleted.
     Returns the number of episodes stored.
     """
-    scan_id, model, repeats = scan.id, scan.model_name, scan.repeats
+    scan_id, mode, model, repeats = scan.id, scan.mode, scan.model_name, scan.repeats
     configs: list[str] = json.loads(scan.configs_json)
     _check_selection()
 
@@ -145,6 +150,7 @@ async def run_scan_configs(
                     configs=configs,
                     split=split,
                     repeats=repeats,
+                    num_ctx=UNKNOWN_CTX if mode == "endpoint" else None,
                     db_path=temp_dir / "run.db",
                     transcripts_dir=temp_dir / "transcripts",
                     llm_factory=llm_factory,

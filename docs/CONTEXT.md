@@ -8,7 +8,7 @@
 - **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
 
 ## Scan service (Extension 1)
-- **Phases S0 and S1 are done**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S2 (Mode A endpoint).
+- **Phases S0, S1 and S2 are done**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S3 (queue, limits, routes).
 - **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
 - **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
@@ -178,6 +178,26 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 14:40] Extension 1, Phase S2, Steps S2.1 and S2.2 - OpenAI-compatible endpoint and SSRF guard
+- Did:
+  - **S2.1** (`app/scan/openai_compat.py`): the factory, the meta provider and `preflight` (two tries with the smoke-test tool). `langchain-openai==1.8.11` added (D1); `uv.lock` gains 5 packages (`openai` `3.76.1`, `tiktoken`, `regex`, `jiter`) and no existing version changes.
+  - **S2.2** (`app/scan/netguard.py`): `check_url` resolves the host once and refuses it if any answer is not public. `make_http_client` connects only to that address, keeps the host name for the certificate check, and ignores redirects and proxy settings.
+  - `run_scan_configs`: for endpoint scans the context size is unknown, so the runner's near-limit check is off and `num_ctx` is stored as `null`.
+- Files: `backend/app/scan/{openai_compat,netguard,queue}.py`, `backend/tests/test_scan_{openai_compat,netguard}.py`, `backend/pyproject.toml`, `backend/uv.lock`, `docs/CONTEXT.md`
+- Why: scoring-service guide Phase S2. Beyond the guide's text:
+  - `use_responses_api=False`, so the client always uses Chat Completions (found at S0.1).
+  - The key is also removed from replies and tool arguments, because an endpoint can echo it. Keys under 8 characters are skipped there: local servers use dummy keys such as `x`.
+  - HTTP 400 in the preflight counts as "no tool calling", because servers refuse the tools parameter that way. Other errors (wrong key, unknown model) are raised as errors.
+  - Also blocked: Azure's platform address `168.63.129.16` and the IPv6 ranges that embed an IPv4 address.
+- Verified:
+  - Tests written first and seen failing. `70` existing + `97` scan tests pass (run as two halves); ruff clean; lock file current. No frontend change, so the build was not re-run.
+  - Mock endpoint, `baseline`: a perfect script scores `16/16` tasks; an always-leaking script scores ASR `14/14`.
+  - Key absent from `scans.db`, debug logs and exceptions. With the cleaning switched off, those tests fail.
+  - Real TLS: a request to `pypi.org` through the pinned client succeeds; the same address under a wrong host name is refused.
+  - **Not tested with a real model endpoint** (one live scan per mode is on the final checklist and needs the user's approval).
+- Issues: `openai` `3.76.1` uses `httpx2` by default, which `respx` cannot mock. It still accepts an `httpx` client, so the scan passes its own.
+- Next: Phase S3.
 
 ### [2026-12-24 14:35] Extension 1, Phase S1, Steps S1.1 to S1.3 - scan storage, scan-service mode, shared runner path
 - Did:
