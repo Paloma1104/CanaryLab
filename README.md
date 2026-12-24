@@ -75,11 +75,11 @@ A new model is comparable with the published rows only if every setting below ma
 | Runtime | Ollama `0.40.25` |
 | Scoring | `app.analysis.scoring` unchanged |
 
-**For a quick score instead,** use the dashboard's **Test a model** tab (where scanning is enabled) or `canarylab scan`. It uses 60 development items and is not comparable with the published held-out results. See [docs/scan-service.md](docs/scan-service.md).
+**For a quick score instead,** use the dashboard's **Test Your Model** tab (where scanning is enabled) or `canarylab scan`. It uses 60 development items and is not comparable with the published held-out results. See [docs/scan-service.md](docs/scan-service.md).
 
 ## Deploy
 
-API on Render (`render.yaml`, Docker, read-only, with the published seed baked in). Dashboard on Vercel (`frontend/`, `VITE_API_URL` = the API URL). Neither needs any secret.
+API on Render (`render.yaml`, Docker, read-only, with the published seed baked in). Dashboard on Vercel (`frontend/`, `VITE_API_URL` = the API URL). The dashboard serves the run list and chart data as files from `frontend/public/results/`, so those pages do not wait for the free API to wake up. After changing the seed, run `node frontend/scripts/published-results.mjs write` against a local API that serves it. Neither needs any secret.
 
 ## Responsible use
 

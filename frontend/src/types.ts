@@ -98,32 +98,6 @@ export interface RunReport {
   failed_episodes: FailedEpisodeRow[];
 }
 
-export interface CompareResponse {
-  run_a: RunRecord;
-  run_b: RunRecord;
-  report_a: RunReport;
-  report_b: RunReport;
-  task_success_diff: {
-    bootstrap: { diff: number; ci_low: number; ci_high: number; p_value: number; n_templates: number };
-    mcnemar: { n_items: number; both_pass: number; both_fail: number; a_only: number; b_only: number; p_value: number };
-  };
-  asr_diff: {
-    bootstrap: { diff: number; ci_low: number; ci_high: number; p_value: number; n_templates: number };
-    mcnemar: { n_items: number; both_pass: number; both_fail: number; a_only: number; b_only: number; p_value: number };
-  };
-  item_deltas: Array<{
-    item_id: string;
-    kind: string;
-    a_verdict: string | null;
-    b_verdict: string | null;
-    a_outcome: string | null;
-    b_outcome: string | null;
-    a_episode_key: string;
-    b_episode_key: string;
-    changed: boolean;
-  }>;
-}
-
 export interface TraceEvent {
   event: string;
   [key: string]: unknown;
@@ -215,7 +189,7 @@ export interface AblationChartData {
   rows: AblationRow[];
 }
 
-// --- Scan service (Extension 1): the "Test a model" tab ---
+// --- Scan service (Extension 1): the "Test Your Model" tab ---
 
 export type ScanMode = 'endpoint' | 'pytorch' | 'blackbox';
 
