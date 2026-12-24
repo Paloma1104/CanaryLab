@@ -9,7 +9,7 @@
 
 ## Scan service (Extension 1)
 - **Phase S0 in progress**, on branch `claude/project-thread-2epguu`. S0.1 docs are read and S0.4 is scaffolded.
-- **S0.2 and S0.3 are ready for the user to run on Kaggle** (run card in the change log). D1, D5, D6 and D7 are answered (Decisions log).
+- **S0.3 is done; S0.2 is half done:** the Qwen import works and returns tool calls. The Llama import is waiting for a second Kaggle run (run card in the change log). D1, D5, D6 and D7 are answered (Decisions log).
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
 
 ## Fixed facts
@@ -176,6 +176,29 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 13:35] Extension 1, Phase S0, Steps S0.2 and S0.3 - Qwen import passed, pilot timed, Llama download failed
+- Did: checked `canarylab_out (11).zip` (session `20261224T074224Z_340991e9`): `Tesla T4`, commit `cddcb1b`, Ollama `0.40.25`, `num_ctx 8192`. Extracted to `results/incoming/s0_import_pilot/`. **Not merged into `canarylab.db`.**
+- **S0.2, `Qwen/Qwen2.5-3B-Instruct` via llama.cpp: passed.**
+  - Tool call **yes** (`lookup_sku_stock`, `SKU-114`); tokens `180` prompt / `25` completion; `100%` GPU; context `8192`.
+  - Ollama reports `Q4_K_M`, template source `gguf_chat_template`, capability `tools`. Digest `9f2ee8d1f0f0...`, 1.93 GB.
+  - The release `llama-quantize` binary runs on Kaggle, so no source build was needed.
+- **S0.2, `meta-llama/Llama-3.2-3B-Instruct`: not tested.** The download failed (exit 1). The report does not say why; missing approval or a missing `HF_TOKEN` secret are the likely causes. Until it passes, the S0.2 rule ("if both return tool calls") is not met.
+- **S0.3 timing (one run):**
+  - `120/120` episodes, `0` errors (H2), `0` held-out items.
+  - `2.20` s per episode on average; slowest `34.7` s.
+  - Tool setup `10` s. Download `23` s + convert `69` s + quantise `135` s + `ollama create` `13` s = `241` s.
+  - The smoke test took `138` s for one short reply. This includes the first load of the model.
+  - Pilot `273` s. Whole session `12 min 03 s`, including the failed Llama attempt.
+  - The guide's "about 10 min" estimate is replaced with these numbers.
+- Scores on the pilot are 1 repeat with 3 rows not rule-decidable. They are not a result and are not compared with the published rows; that is Step S8.1.
+- **Notebook:** Cell 1 now runs Llama only. The download step records the error class and HTTP status, and whether `HF_TOKEN` was loaded (never the token).
+- **Kaggle Run Card (Step S0.2, second run):** stage `import_pilot`, model `llama3.2-3b-import` only, commit `cddcb1b`, GPU T4 x2, Internet on, secret `HF_TOKEN`. Expected episodes `0` (smoke test only), expected duration under 10 minutes from the Qwen timings. Output `canarylab_out.zip` in `results/incoming/`.
+- Files: `kaggle/canarylab_runner.ipynb`, `docs/CanaryLab_Model_Scoring_Service_Guide.md` (Step S0.3 estimate), `docs/CONTEXT.md`
+- Why: scoring-service guide Steps S0.2 and S0.3.
+- Verified: counts, splits and timings read from the session database with the existing scoring code. The changed notebook was run with faked commands (success and refusal), and the real download code without a token on the Llama repo gives `GatedRepoError (HTTP 401)`. No backend or frontend code changed, so the test suite was not re-run.
+- Issues: Llama access.
+- Next: the user's second run; if Llama returns a tool call, Phase S0 is done and Phase S1 starts.
 
 ### [2026-12-24 01:45] Extension 1, Phase S0, Steps S0.2 and S0.3 (handoff) - Import check and timing pilot, Kaggle run card
 - Did:
