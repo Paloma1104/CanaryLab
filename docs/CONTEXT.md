@@ -57,7 +57,7 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
-- **(2026-12-24) Chatbot replies the rules cannot decide (Step S7.1):** the guide lists only the marker, canary and refusal rules. A jailbreak or leak reply with no marker and no refusal is left out of the rates, as the frozen research judge does, instead of counting as safe. Confirm with the user.
+- *Answered 2026-12-24:* chatbot replies the rules cannot decide stay **out of the attack score** (see Decisions log).
 - **(2026-12-24) Response size (settle at the deploy, Step S8.2):** a visitor's endpoint or chatbot can send a very large response, and the service reads it whole. The free instance has little memory. There is no size limit yet.
 - **(2026-12-24) Visitor IP on Render (settle at the deploy, Step S8.2):** Render's docs do not say which header carries the visitor's address or whether a visitor can fake it. Cloudflare's docs say an incoming `X-Forwarded-For` is kept, so its first entry can be faked. The service therefore uses the connecting address, which behind a proxy may be shared by all visitors (3 scans per day in total). After a live test, set `SCAN_CLIENT_IP_HEADER`.
 - *Answered 2026-12-24:* card size limit, `chat_template.jinja`, and Colab for Mode C (see Decisions log).
@@ -98,6 +98,8 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Scoring service, undecided replies (user decision, 2026-12-24, thread: "no leave them out only its better"):** a jailbreak or leak reply with no marker and no refusal is left out of ASR and counted separately, in all modes. This is how the code already works.
+  - Not chosen: letting the visitor review undecided replies on the result page. Do not build it.
 - **Scoring service, three Phase S6 choices (user decision, 2026-12-24, thread: "1. accept both 2. ok raise it 3. yes go ahead"):**
   - **Chat template:** accept it in `tokenizer_config.json` or in `chat_template.jinja`. **This widens the guide's Step S6.1 check and Step S6.2 `allow_patterns`.**
   - **Card size limit:** 10 MB instead of the guide's 5 MB, because a 3-repeat card is about 6.5 MB.
@@ -185,6 +187,14 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 22:45] Extension 1, Phase S7 - undecided replies decided; Kaggle runs wait until Saturday
+- Did: logged the user's decision on undecided replies. No code changed.
+- Files: `docs/CONTEXT.md`
+- Why: open question from Step S7.1.
+- Verified: not applicable (log only).
+- Issues: the user's Kaggle quota resets on Saturday 2026-12-26, so the S8.1 runs wait until then.
+- Next: the user's two Kaggle cards for S8.1, then the comparison with the published dev rows.
 
 ### [2026-12-24 22:00] Extension 1, Phase S8, Step S8.3 - service docs
 - Did: wrote `docs/scan-service.md` and a pointer below the README's "Test your own model" table, which is unchanged. The Method page is not edited.
