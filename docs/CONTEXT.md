@@ -100,6 +100,7 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Dashboard changes (requested by the user, 2026-12-25; pull request 3, made in a separate thread):** "Test Your Model" (`/test-model`) is the first tab and the start page where scanning is enabled; the run list moved from `/` to `/runs`; the Compare tab is removed; the Test Your Model and Method columns are centered; the first load is faster. This replaces guide Step S5.4's rule that existing dashboard files stay unchanged, and its CI check is removed.
 - **Secret scan exception (user decision, 2026-12-25, thread: "ok"):** the made-up key of the scan service's tests is allowed in `backend/tests/scan_helpers.py` and `backend/tests/test_scan_openai_compat.py` only, for the `generic-api-key` rule only and only as that exact line.
 - **Test time limit (user decision, 2026-12-25):** `test_a_full_scan_card_is_accepted` gets **60** seconds ("ok" to 60, after 30 was tried and was not enough). Every other test keeps 15.
 - **Scoring service, Llama chat template (user decision, 2026-12-25, thread: "yes go ahead with option 1"):** a model that comes with exactly Meta's Llama 3.2 template is scanned with Ollama's own `llama3.2` template, and the card says so. Every other template is kept.
@@ -197,6 +198,19 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-25 02:14] Extension 1, Phase S8, Step S8.2 - pull request 3 logged (dashboard changes from a separate thread)
+- Did: merged `main` with pull request 3 (`9a87242`, https://github.com/Paloma1104/CanaryLab/pull/3) into this branch. The changes were made in a separate thread; this entry is taken from its description.
+  - "Test Your Model" is the first tab and the start page where scanning is enabled. Dashboards without a scan service start on the run list, now at `/runs`. `/compare` leads to `/runs`; the API route stays.
+  - `GET /runs` took 54 s and 51 s on the live free API, because it scores all 9,090 episodes on each request. The live site now serves the run list and chart data as files (`frontend/public/results/`), switched on by `buildCommand` in `frontend/vercel.json`. Local and Docker dashboards still read their own API.
+  - The chart library loads only on the chart page (first download 187 kB to 69 kB gzipped). Fonts no longer block the page.
+  - Reports, transcripts and the review queue still use the API and say that the free server may take about a minute to wake up.
+  - CI: the Step S5.4 check that existing dashboard files are unchanged is removed. The browser check of every page stays and now covers `/test-model`. New: the result files must match what the API answers for the seed. After changing the seed, run `node frontend/scripts/published-results.mjs write`.
+- Files: see the pull request (22 files); here `docs/CONTEXT.md`
+- Why: the user asked for these changes in the project chat.
+- Verified (here): all five CI checks passed on `main`; both `/health` answers are as expected. The browser tests are the other thread's report, not repeated here.
+- Issues: the merge restarted the scan service, so the two scans of the entry below are gone (404). That is the known limit of the free disk (D4).
+- Next: the user's answer on the endpoint and the chatbot.
 
 ### [2026-12-25 02:00] Extension 1, Phase S8, Step S8.2 - deployed; live Hugging Face check
 - Did: the user merged pull request 2 (`9fc36f9`) and set the Render and Vercel settings. With the user's approval ("ok"), submitted `Qwen/Qwen2.5-3B-Instruct` on the live site, ticked the permission box for them, and uploaded the existing S8.1 Qwen score card. Both scans are private.
