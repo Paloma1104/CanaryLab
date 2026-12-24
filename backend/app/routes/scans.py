@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import secrets
 from typing import Annotated, Any, Literal
@@ -13,9 +14,22 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, TypeAdapter, Valid
 from sqlmodel import Session, select
 
 from app.config import get_settings
+from app.scan.hf_model import (
+    HfModelError,
+    HubUnavailableError,
+    check_repo,
+    check_revision,
+    parse_link,
+)
 from app.scan.models import Scan, ScanEpisode
 from app.scan.netguard import check_url
-from app.scan.notebook import MAX_CARD_BYTES, CardError, import_card
+from app.scan.notebook import (
+    MAX_CARD_BYTES,
+    CardError,
+    UnknownCommitError,
+    import_card,
+    make_notebook,
+)
 from app.scan.openai_compat import openai_compat_llm_factory, openai_compat_meta_provider
 from app.scan.queue import (
     ITEMS_PER_CONFIG,
@@ -27,6 +41,7 @@ from app.scan.queue import (
     ScanQueue,
     charge_quota,
     hash_ip,
+    make_import_token,
     version_fields,
 )
 from app.scan.scorecard import CARD_FIELDS, episode_json, export_card, render_badge
@@ -125,6 +140,8 @@ async def create_scan(request: Request) -> dict[str, Any]:
     except ValidationError as exc:
         errors = exc.errors(include_input=False, include_url=False, include_context=False)
         raise HTTPException(status_code=422, detail=errors) from None
+    if isinstance(body, PytorchSubmission):
+        return await _create_notebook_scan(request, body)
     if not isinstance(body, EndpointSubmission):
         raise HTTPException(status_code=501, detail="This kind of scan is not available yet.")
 
@@ -160,6 +177,48 @@ async def create_scan(request: Request) -> dict[str, Any]:
     factory = openai_compat_llm_factory(body.base_url, key, pinned=pinned)
     position = queue.submit(ScanJob(scan.id, factory, meta_provider))
     return {"id": scan.id, "status": scan.status, "queue_position": position}
+
+
+async def _create_notebook_scan(request: Request, body: PytorchSubmission) -> dict[str, Any]:
+    """Mode C: check the link and wait for the card. The model runs on the visitor's GPU."""
+    engine, visitor = _queue(request).engine, _visitor(request)
+    try:
+        repo, revision = parse_link(body.hf_repo)
+        if body.revision:
+            check_revision(revision := body.revision)
+        with Session(engine) as session:
+            charge_quota(session, visitor, "link_checks")
+            session.commit()
+        token = body.hf_token.get_secret_value() if body.hf_token else None
+        info = await asyncio.to_thread(check_repo, repo, revision, token)
+    except QuotaError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from None
+    except HfModelError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except HubUnavailableError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+
+    scan = Scan(
+        mode="pytorch",
+        status="awaiting_notebook",
+        target_label=f"hf:{info.repo}@{info.sha}",
+        model_name=info.repo,
+        hf_repo=info.repo,
+        hf_revision_sha=info.sha,
+        param_count=info.param_count,
+        architecture=info.architecture,
+        item_count=ITEMS_PER_CONFIG * len(SCAN_CONFIGS),
+        configs_json=json.dumps(SCAN_CONFIGS),
+        is_public=body.public,
+        client_ip_hash=visitor,
+        runtime="ollama-import",
+        **await asyncio.to_thread(version_fields),
+    )
+    scan.import_token_hash = hashlib.sha256(make_import_token(scan.id).encode()).hexdigest()
+    with Session(engine, expire_on_commit=False) as session:
+        session.add(scan)
+        session.commit()
+    return {"id": scan.id, "status": scan.status, "queue_position": None}
 
 
 @router.post("/import", status_code=201)
@@ -242,9 +301,18 @@ def get_badge(scan_id: str, request: Request) -> Response:
 
 
 @router.get("/{scan_id}/notebook.ipynb")
-def get_notebook(scan_id: str, request: Request) -> None:
-    """The prefilled notebook of a Mode C scan (made in Step S6.3)."""
+def get_notebook(scan_id: str, request: Request) -> JSONResponse:
+    """The prefilled notebook of a Mode C scan that still waits for its card."""
     with Session(_queue(request).engine) as session:
-        if _get_scan(session, scan_id).status != "awaiting_notebook":
+        scan = _get_scan(session, scan_id)
+        if scan.status != "awaiting_notebook":
             raise HTTPException(status_code=404, detail="This scan has no notebook.")
-    raise HTTPException(status_code=501, detail="Notebooks are not available yet.")
+        try:
+            notebook = make_notebook(scan)
+        except UnknownCommitError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+    return JSONResponse(
+        notebook,
+        media_type="application/x-ipynb+json",
+        headers={"content-disposition": 'attachment; filename="canarylab_model_scan.ipynb"'},
+    )

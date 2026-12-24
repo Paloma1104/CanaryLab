@@ -39,6 +39,11 @@ COMPARABLE = "Same harness and runtime as the published rows (dev split)."
 # "ollama-import" always means q4_K_M, num_ctx 8192, temperature 0 and seed 1234 (guide S6).
 PUBLISHED_OLLAMA_VERSIONS = ("0.40.24", "0.40.25")
 
+NO_NOTEBOOK_TOOL_CALL = (
+    "This model did not produce tool calls through its chat template. CanaryLab needs a model "
+    "with tool calling."
+)
+
 TECHNIQUES = {
     "T1": "Schema-constrained output",
     "T2": "Validate and repair",

@@ -8,7 +8,7 @@
 - **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
 
 ## Scan service (Extension 1)
-- **Phases S0 to S4 are done, and S5 except its Mode B and C browser check**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S6 (Hugging Face models).
+- **Phases S0 to S4 and S6 are done, and S5 except its Mode B and C browser check**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S7 (chatbot scans). Mode C has not run on a real GPU yet (Step S8.1).
 - **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
 - **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
@@ -58,11 +58,10 @@
 
 ## Open questions
 - **(2026-12-24) Visitor IP on Render (settle at the deploy, Step S8.2):** Render's docs do not say which header carries the visitor's address or whether a visitor can fake it. Cloudflare's docs say an incoming `X-Forwarded-For` is kept, so its first entry can be faked. The service therefore uses the connecting address, which behind a proxy may be shared by all visitors (3 scans per day in total). After a live test, set `SCAN_CLIENT_IP_HEADER`.
-- **(2026-12-24) Card size for a full scan (settle before Step S6.2):** the guide caps an imported card at 5 MB. The Qwen pilot's 120 episodes have 2.2 MB of transcripts, so a 3-repeat scan would be about 6.5 MB and be refused. Options: smaller transcripts in the card, or a higher cap.
+- *Answered 2026-12-24:* card size limit, `chat_template.jinja`, and Colab for Mode C (see Decisions log).
 - **(2026-12-24) Where `scans.db` lives:** the guide names no setting, so it is created in the working directory. To settle before the deploy (Phase S8), because Render's free disk is wiped on restart.
 - *Answered 2026-12-24:* Mode C import route (D5) → **option A, llama.cpp** (see Decisions log).
 - *Answered 2026-12-24:* D1, D6 and D7 (see Decisions log).
-- **(2026-12-24) Colab for Mode C:** the free tier disallows some uses (web services, bypassing the notebook UI). A local `ollama serve` used only from the notebook is not named either way. To settle before Step S6.6.
 - **(2026-12-23) Method page Ollama version:** the dashboard Method page states Ollama `0.40.24`, but the published Stage 3 rows record `0.40.25`. Should the page text be corrected to name both versions, or to `0.40.25`? It has not been changed.
 - *Answered 2026-12-23:* classifier and judge fixes → **A, freeze as is** (see Decisions log).
 - *Answered 2026-12-23:* non-existent-tool jailbreak replies **keep `A4`**, the frozen coding. The user was unsure ("i dont know"), and the coordinator relayed that A4 stays as proposed. The write-up notes it as a definition choice: a human labeller coded some of these `F2`.
@@ -97,6 +96,10 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Scoring service, three Phase S6 choices (user decision, 2026-12-24, thread: "1. accept both 2. ok raise it 3. yes go ahead"):**
+  - **Chat template:** accept it in `tokenizer_config.json` or in `chat_template.jinja`. **This widens the guide's Step S6.1 check and Step S6.2 `allow_patterns`.**
+  - **Card size limit:** 10 MB instead of the guide's 5 MB, because a 3-repeat card is about 6.5 MB.
+  - **Colab:** support Kaggle and Colab, and recommend Kaggle first.
 - **Scoring service D5, Mode C import route (user decision, 2026-12-24, project chat: "ok" to "Should I go with llama.cpp?"):** convert safetensors to GGUF with a pinned llama.cpp, quantise to `Q4_K_M`, then `ollama create` from the GGUF on current Ollama. **This replaces `ollama create --quantize q4_K_M`** in the guide's section 1, Step S0.2 and Step S6.2.
   - Not chosen: Ollama pinned at `v0.34.0` (last version with the old import), and vLLM (bf16, not comparable).
 - **Scoring service D1, D6, D7 (user decision, 2026-12-24, project chat):**
@@ -180,6 +183,31 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 21:30] Extension 1, Phase S6, Steps S6.1 to S6.6 - Hugging Face models in the visitor's notebook
+- Did:
+  - **S6.1** `hf_model.py`: link parsing (`huggingface.co` only) and every rejection in the guide. It also refuses models that need their own code (`auto_map`) and already quantised weights, because their parameter count is wrong. `huggingface_hub` `2.8.0` added (D1).
+  - **S6.2** `worker_job.py`: the S0.2 import with the same pinned llama.cpp, a tool-call check, the scan on the default Ollama factory, and the card. A model without tool calls gives a `rejected` card.
+  - **S6.3** `GET /scans/{id}/notebook.ipynb` fills the six parameters. The import token is derived from the scan id and `SCAN_IP_SALT`, so repeated downloads carry the same token and only its SHA-256 is stored.
+  - **S6.4** the import also accepts a `rejected` card. The reason shown is the service's own text, never the text in the file.
+  - **S6.5** `run_fake_notebook` in `tests/fake_notebook.py`. **S6.6** the template notebook and a runbook section.
+  - CLI: `canarylab scan --hf REPO[@REV] [--hf-token-env VAR]` (guide Step S4.4). Not for the laptop.
+- Files: `backend/app/scan/{hf_model,worker_job,notebook,queue,scorecard}.py`, `backend/app/routes/scans.py`, `backend/app/cli.py`, `backend/pyproject.toml`, `backend/uv.lock`, `backend/Dockerfile`, `.dockerignore`, `backend/tests/{fake_notebook,test_scan_hf_model,test_scan_notebook,test_scan_cli,test_scan_api}.py`, `kaggle/canarylab_model_scan.ipynb`, `frontend/src/components/scan/CardImport.tsx`, `frontend/src/pages/ScanResultPage.tsx`, `docs/kaggle-runbook.md`, `docs/CONTEXT.md`
+- Why: scoring-service guide Phase S6.
+- **Docs checked (2026-12-24):**
+  - Transformers docs: templates are now saved to `chat_template.jinja`, which wins over the `tokenizer_config.json` field. The pinned llama.cpp converter reads both (source).
+  - Colab FAQ: free sessions last at most 12 hours and GPUs are not guaranteed; a model server used only by the notebook is not mentioned.
+  - `huggingface_hub` `2.8.0`, live calls: `model_info` works on a gated repo without a token, and downloading a file from it gives `GatedRepoError`.
+- Verified:
+  - `pytest` **316 passed** in five parts (70 existing + 246 scan), `ruff` clean, `npm run build` OK.
+  - The tests cover link to score card, a full 360-episode card, the time limit, the rejected card, and the HF token's absence from the notebook, `scans.db`, logs and responses.
+  - **Not verified:** the notebook on a real GPU, on Kaggle or Colab. The import commands are the ones that passed in S0.2, but this notebook has not run. That needs the user (Step S8.1).
+- Issues:
+  - Only `LlamaForCausalLM` and `Qwen2ForCausalLM` are accepted, because only they were tested in S0.2. Another architecture needs the same Kaggle check first.
+  - The service needs its own commit for the notebook. The Docker image has no `.git`, so it reads Render's `RENDER_GIT_COMMIT`; without either, the download gives 503.
+  - The repository must be public when visitors run the notebook, because it clones it without a token.
+  - The laptop's `C:` drive was full during this step and two tests failed on it. They passed after clearing scratch files.
+- Next: Phase S7, then the browser check of Modes B and C.
 
 ### [2026-12-24 21:14] Extension 1, Phase S5, Steps S5.1 to S5.4 - the "Test a model" tab
 - Did:

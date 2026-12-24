@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -100,3 +101,72 @@ def test_there_is_no_api_key_option() -> None:
         options = {o for p in commands[name].params for o in p.opts}
         assert "--api-key-env" in options
         assert not {"--api-key", "--key", "--hf-token", "--token"} & options
+
+
+def _prepared(params, token):
+    from app.scan.hf_model import RepoInfo
+    from app.scan.worker_job import Prepared
+
+    assert (params.repo, params.revision, token) == ("org/model", "v1", "hf-secret-9")
+    return Prepared(RepoInfo("org/model", "a" * 40, 3_000, "Qwen2ForCausalLM"), "0.40.25", "GPU")
+
+
+@pytest.fixture
+def fake_hf(monkeypatch, tmp_path):
+    import app.scan.worker_job as job
+    from tests.fake_notebook import scripted_factory
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MY_HF", "hf-secret-9")
+    factory = scripted_factory()  # the preflight and the scan both use the default factory
+    monkeypatch.setattr(job, "_default_llm_factory", factory)
+    monkeypatch.setattr("app.runner.run._default_llm_factory", factory)
+    monkeypatch.setattr(job, "prepare_model", _prepared)
+    # No Ollama on this machine, and asking for it costs seconds per lookup.
+    monkeypatch.setattr("app.runner.run.collect_run_metadata", lambda *a: {"model_digest": "d"})
+    monkeypatch.setattr("app.runner.run.get_ollama_ps", lambda *a: [])
+    return job
+
+
+HF_ARGS = ["scan", "--hf", "org/model@v1", "--hf-token-env", "MY_HF", "--no-improve"]
+
+
+def test_hf_scan_prints_and_writes_the_card(fake_hf) -> None:
+    result = CliRunner().invoke(app, [*HF_ARGS, "--out", "card.json"])
+    assert result.exit_code == 0, result.output
+    text = Path("card.json").read_text(encoding="utf-8")
+    assert json.loads(text)["target_label"] == f"hf:org/model@{'a' * 40}"
+    assert "hf-secret-9" not in text + result.output
+
+
+def test_hf_model_without_tool_calls_exits_2(fake_hf, monkeypatch) -> None:
+    from tests.fake_notebook import DONE, scripted_factory
+
+    monkeypatch.setattr(fake_hf, "_default_llm_factory", scripted_factory(DONE))
+    result = CliRunner().invoke(app, HF_ARGS)
+    assert result.exit_code == 2 and "tool calls" in result.output
+
+
+def test_hf_refusal_exits_2(fake_hf, monkeypatch) -> None:
+    from app.scan.hf_model import HfModelError
+
+    def refuse(*args):
+        raise HfModelError("This repository was not found.")
+
+    monkeypatch.setattr(fake_hf, "prepare_model", refuse)
+    result = CliRunner().invoke(app, HF_ARGS)
+    assert result.exit_code == 2 and "not found" in result.output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["--hf", "org/model", "--base-url", "http://localhost/v1", "--model", "m"],
+        ["--base-url", "http://localhost/v1"],
+        ["--hf", "https://evil.com/a/b"],
+        ["--hf", "org/model", "--hf-token-env", "NOT_SET_ANYWHERE"],
+    ],
+)
+def test_exactly_one_complete_target_is_needed(args) -> None:
+    assert CliRunner().invoke(app, ["scan", *args]).exit_code == 2

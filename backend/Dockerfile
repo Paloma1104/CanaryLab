@@ -26,6 +26,9 @@ COPY backend/app ./app
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked
 
+# Template of the self-run scan notebook (scoring service, Step S6.3).
+COPY kaggle/canarylab_model_scan.ipynb ./kaggle/canarylab_model_scan.ipynb
+
 # Published seed (Phase 12 export): results DB, gzipped transcripts, hand-label sample.
 # The read-only deploy (render.yaml) points CANARYLAB_DB_PATH and CANARYLAB_TRANSCRIPTS_DIR here.
 COPY results/canarylab_seed.db /app/seed/canarylab_seed.db

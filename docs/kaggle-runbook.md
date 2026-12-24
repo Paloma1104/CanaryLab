@@ -69,3 +69,28 @@ If a Kaggle session ends at the maximum session limit before finishing all episo
    uv run canarylab judge --pending
    ```
 6. Inspect `session-meta.json` and record the GPU type, Ollama version, model tags + digests, and episode counts in `docs/CONTEXT.md` before proceeding.
+
+---
+
+## 5. Scoring Service: the Self-Run Scan Notebook (Kaggle or Colab)
+
+This is a different notebook from the runner above. A visitor to the **Test a model** page gets `canarylab_model_scan.ipynb` with the parameters already filled in, and runs it on their own free GPU quota. Its first cell holds the same steps.
+
+**Kaggle (recommended)**
+1. Create a notebook, then **File > Import Notebook** and pick the downloaded file.
+2. **Accelerator:** GPU T4 x2 (only GPU 0 is used). **Internet:** on. Both need a phone-verified account.
+3. Private or gated model only: add `HF_TOKEN`, a Hugging Face read token, under **Add-ons > Secrets**.
+4. **Run All**, then download `scorecard.json` from the Output section.
+
+**Colab**
+1. **File > Upload notebook** and pick the file.
+2. **Runtime > Change runtime type > T4 GPU.** A free GPU is not guaranteed, and sessions last at most 12 hours.
+3. Private or gated model only: add `HF_TOKEN` in the Secrets panel and allow the notebook to use it.
+4. **Run all.** The last cell downloads `scorecard.json`.
+
+**Then:** open `scorecard.json` on the scan page. The card is marked as self-reported.
+
+- The quick scan of a 3B model took 12 minutes on a Kaggle T4 (measured 2026-12-24). `FULL = True` runs 3 repeats.
+- The notebook sends no results anywhere. Never merge a scan card into `canarylab.db`.
+- Never paste a token into a cell, and do not share the prefilled file: it holds the one-time import code.
+- The model must return a tool call first. If it does not, the card says `rejected`.

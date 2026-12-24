@@ -69,13 +69,18 @@ class ScanTimeoutError(RuntimeError):
     """The scan reached its time limit. Its episodes are stored, the missing ones as H2."""
 
 
+def service_commit() -> str:
+    """The running CanaryLab commit. The Docker image has no .git, so Render names it."""
+    return os.environ.get("RENDER_GIT_COMMIT") or get_git_commit()
+
+
 def version_fields() -> dict[str, str | None]:
     """The version columns recorded on every scan."""
     return {
         "scan_service_version": SCAN_SERVICE_VERSION,
         "harness_version": HARNESS_VERSION,
         "judge_version": JUDGE_VERSION,
-        "git_commit": get_git_commit(),
+        "git_commit": service_commit(),
     }
 
 
@@ -443,6 +448,11 @@ def hash_ip(address: str) -> str:
     """Salted hash of a visitor's IP address, the only form in which it is stored."""
     salt = get_settings().scan_ip_salt or _PROCESS_SALT
     return hmac.new(salt.encode(), address.encode(), hashlib.sha256).hexdigest()
+
+
+def make_import_token(scan_id: str) -> str:
+    """The one-time token in a scan's notebook. It can be made again, so only its hash is kept."""
+    return hash_ip(f"import-token|{scan_id}")
 
 
 def charge_quota(

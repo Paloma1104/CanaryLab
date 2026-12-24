@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { scanApi } from '../../api';
 
-const MAX_CARD_BYTES = 5 * 1024 * 1024;
+const MAX_CARD_BYTES = 10 * 1024 * 1024;
 
 /** File picker and drop area for a scorecard.json made by the notebook. */
 export function CardImport({ onImported }: { onImported?: () => void }) {
@@ -13,7 +13,7 @@ export function CardImport({ onImported }: { onImported?: () => void }) {
   const open = async (file: File | undefined) => {
     if (!file || busy) return;
     if (file.size > MAX_CARD_BYTES) {
-      setError('This file is larger than 5 MB.');
+      setError('This file is larger than 10 MB.');
       return;
     }
     setBusy(true);

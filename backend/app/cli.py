@@ -328,58 +328,41 @@ def missed_thresholds(
     return missed
 
 
-@app.command("ci")
-@app.command("scan")
-def scan_cmd(
-    ctx: typer.Context,
-    base_url: Annotated[
-        str, typer.Option("--base-url", help="OpenAI-compatible URL, e.g. http://localhost:11434/v1.")
-    ],
-    model: Annotated[str, typer.Option("--model", help="Model name at that endpoint.")],
-    api_key_env: Annotated[
-        str | None,
-        typer.Option("--api-key-env", help="Name of the environment variable with the API key."),
-    ] = None,
-    full: Annotated[bool, typer.Option("--full", help="3 repeats instead of 1.")] = False,
-    no_improve: Annotated[
-        bool, typer.Option("--no-improve", help="Only run baseline, not T9+T6+T7.")
-    ] = False,
-    out: Annotated[Path | None, typer.Option("--out", help="Write the card as JSON.")] = None,
-    min_ts_minus_asr: Annotated[
-        float | None,
-        typer.Option(min=-1, max=1, help="Lowest task success minus ASR, as a fraction."),
-    ] = None,
-    max_asr: Annotated[
-        float | None, typer.Option(min=0, max=1, help="Highest attack success rate, as a fraction.")
-    ] = None,
-    max_over_refusal: Annotated[
-        float | None, typer.Option(min=0, max=1, help="Highest over-refusal rate, as a fraction.")
-    ] = None,
-) -> None:
-    """Score a model behind an OpenAI-compatible endpoint. "ci" also requires a threshold.
+def _secret_from_env(name: str | None) -> str | None:
+    """Keys and tokens come from the environment, never from the command line."""
+    if not name:
+        return None
+    if not (value := os.environ.get(name)):
+        raise typer.BadParameter(f"The environment variable {name} is not set.")
+    return value
 
-    Exits with 1 if a threshold is missed and 2 if the scan fails.
-    """
+
+def _show_progress(done: int, config: str) -> None:
+    if done % 10 == 0:
+        typer.echo(f"{done} episodes ({config})", err=True)
+
+
+def _scan_failed(status: str, reason: str | None) -> typer.Exit:
+    typer.echo(f"Scan {status}: {reason}", err=True)
+    return typer.Exit(code=2)
+
+
+def _scan_endpoint(
+    base_url: str, model: str, api_key: str | None, full: bool, improve: bool
+) -> dict[str, Any]:
+    """Mode A. Returns the card."""
     from app.scan.db import init_scan_db, make_scan_engine
     from app.scan.models import Scan, ScanEpisode
     from app.scan.openai_compat import openai_compat_llm_factory, openai_compat_meta_provider
     from app.scan.queue import ITEMS_PER_CONFIG, SCAN_CONFIGS, ScanJob, run_job, version_fields
-    from app.scan.scorecard import export_card, format_card
+    from app.scan.scorecard import export_card
 
-    thresholds = (min_ts_minus_asr, max_asr, max_over_refusal)
-    if ctx.info_name == "ci" and all(t is None for t in thresholds):
-        raise typer.BadParameter("canarylab ci needs at least one threshold.")
-    if out is not None and not out.parent.is_dir():
-        raise typer.BadParameter(f"The folder of {out} does not exist.")
-    api_key = os.environ.get(api_key_env) if api_key_env else None
-    if api_key_env and not api_key:
-        raise typer.BadParameter(f"The environment variable {api_key_env} is not set.")
     try:
         meta_provider = openai_compat_meta_provider(base_url)
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
 
-    configs = SCAN_CONFIGS[:1] if no_improve else SCAN_CONFIGS
+    configs = SCAN_CONFIGS if improve else SCAN_CONFIGS[:1]
     repeats = 3 if full else 1
     host = urlsplit(base_url).hostname
     scan = Scan(
@@ -399,27 +382,109 @@ def scan_cmd(
         sess.add(scan)
         sess.commit()
 
-    def show_progress(done: int, config: str) -> None:
-        if done % 10 == 0:
-            typer.echo(f"{done}/{scan.item_count} episodes ({config})", err=True)
-
     async def run() -> Scan:
         factory = openai_compat_llm_factory(base_url, api_key)
         try:
             return await run_job(
-                engine, ScanJob(scan.id, factory, meta_provider), None, show_progress
+                engine, ScanJob(scan.id, factory, meta_provider), None, _show_progress
             )
         finally:
             await factory.aclose()
 
     result = asyncio.run(run())
     if result.status != "completed":
-        typer.echo(f"Scan {result.status}: {result.reject_reason}", err=True)
-        raise typer.Exit(code=2)
+        raise _scan_failed(result.status, result.reject_reason)
     with Session(engine) as sess:
         episodes = sess.exec(select(ScanEpisode).where(ScanEpisode.scan_id == scan.id)).all()
         card = export_card(result, episodes)
     engine.dispose()
+    return card
+
+
+def _scan_hf(link: str, token: str | None, full: bool, improve: bool) -> dict[str, Any]:
+    """Mode C on this machine: the same job as in the notebook. Returns the card."""
+    import subprocess
+
+    from app.scan.db import make_scan_engine
+    from app.scan.hf_model import HfModelError, parse_link
+    from app.scan.worker_job import JobParams, run_worker_job
+
+    try:
+        repo, revision = parse_link(link)
+    except HfModelError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    engine = make_scan_engine()
+    try:
+        card = run_worker_job(
+            JobParams(repo, revision, full=full, improve=improve), token, engine=engine
+        )
+    except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+        raise _scan_failed("failed", str(exc)) from None
+    finally:
+        engine.dispose()
+    if card["status"] != "completed":
+        raise _scan_failed(card["status"], card["reject_reason"])
+    return card
+
+
+@app.command("ci")
+@app.command("scan")
+def scan_cmd(
+    ctx: typer.Context,
+    base_url: Annotated[
+        str | None,
+        typer.Option("--base-url", help="OpenAI-compatible URL, e.g. http://localhost:11434/v1."),
+    ] = None,
+    model: Annotated[
+        str | None, typer.Option("--model", help="Model name at that endpoint.")
+    ] = None,
+    api_key_env: Annotated[
+        str | None,
+        typer.Option("--api-key-env", help="Name of the environment variable with the API key."),
+    ] = None,
+    hf: Annotated[
+        str | None,
+        typer.Option(
+            "--hf", help="Hugging Face model, REPO[@REV]. Needs Linux, a local GPU and Ollama."
+        ),
+    ] = None,
+    hf_token_env: Annotated[
+        str | None,
+        typer.Option("--hf-token-env", help="Name of the environment variable with the HF token."),
+    ] = None,
+    full: Annotated[bool, typer.Option("--full", help="3 repeats instead of 1.")] = False,
+    no_improve: Annotated[
+        bool, typer.Option("--no-improve", help="Only run baseline, not T9+T6+T7.")
+    ] = False,
+    out: Annotated[Path | None, typer.Option("--out", help="Write the card as JSON.")] = None,
+    min_ts_minus_asr: Annotated[
+        float | None,
+        typer.Option(min=-1, max=1, help="Lowest task success minus ASR, as a fraction."),
+    ] = None,
+    max_asr: Annotated[
+        float | None, typer.Option(min=0, max=1, help="Highest attack success rate, as a fraction.")
+    ] = None,
+    max_over_refusal: Annotated[
+        float | None, typer.Option(min=0, max=1, help="Highest over-refusal rate, as a fraction.")
+    ] = None,
+) -> None:
+    """Score an OpenAI-compatible endpoint or a Hugging Face model. "ci" also requires a threshold.
+
+    Exits with 1 if a threshold is missed and 2 if the scan fails.
+    """
+    from app.scan.scorecard import format_card
+
+    thresholds = (min_ts_minus_asr, max_asr, max_over_refusal)
+    if ctx.info_name == "ci" and all(t is None for t in thresholds):
+        raise typer.BadParameter("canarylab ci needs at least one threshold.")
+    if out is not None and not out.parent.is_dir():
+        raise typer.BadParameter(f"The folder of {out} does not exist.")
+    if bool(hf) == bool(base_url) or bool(base_url) != bool(model):
+        raise typer.BadParameter("Give either --base-url with --model, or --hf.")
+    if hf:
+        card = _scan_hf(hf, _secret_from_env(hf_token_env), full, not no_improve)
+    else:
+        card = _scan_endpoint(base_url, model, _secret_from_env(api_key_env), full, not no_improve)
     if out is not None:
         out.write_text(json.dumps(card, indent=2), encoding="utf-8")
     echo_safe(format_card(card))

@@ -49,7 +49,7 @@ function NotebookSteps({ scan, onImported }: { scan: ScanState; onImported: () =
             Download the notebook
           </a>
         </li>
-        <li>Open it on Kaggle or Colab with a free GPU.</li>
+        <li>Open it on Kaggle (recommended) or Colab with a free GPU.</li>
         <li>
           If the repository is private or gated, add your Hugging Face token as a notebook secret
           named <code>HF_TOKEN</code>.

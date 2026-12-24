@@ -124,7 +124,7 @@ def test_a_blocked_address_gets_422(service, idle_worker, monkeypatch) -> None:
 def test_a_request_body_over_the_limit_gets_413(service, idle_worker) -> None:
     with TestClient(create_app()) as client:
         assert client.post("/scans", content=b"x" * 70_000).status_code == 413
-        assert client.post("/scans/import", content=b"x" * 5_300_000).status_code == 413
+        assert client.post("/scans/import", content=b"x" * 10_600_000).status_code == 413
 
 
 def test_the_fourth_scan_in_a_day_gets_429_and_refused_requests_are_free(
@@ -234,7 +234,6 @@ def test_blackbox_canary_is_fresh(service, idle_worker) -> None:
 
 def test_modes_that_are_not_built_yet_say_so(service, idle_worker) -> None:
     bodies = [
-        {"mode": "pytorch", "hf_repo": "org/repo", "consent": True},
         {"mode": "blackbox", "endpoint_url": "https://b.example.com/chat", "consent": True,
          "request_template": {"message": "{{prompt}}"}, "response_path": "reply"},
     ]
