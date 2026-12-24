@@ -100,7 +100,7 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
-- **Test time limit (user decision, 2026-12-25, thread: "ok make it 30?"):** `test_a_full_scan_card_is_accepted` gets 30 seconds. Every other test keeps 15.
+- **Test time limit (user decision, 2026-12-25):** `test_a_full_scan_card_is_accepted` gets **60** seconds ("ok" to 60, after 30 was tried and was not enough). Every other test keeps 15.
 - **Scoring service, Llama chat template (user decision, 2026-12-25, thread: "yes go ahead with option 1"):** a model that comes with exactly Meta's Llama 3.2 template is scanned with Ollama's own `llama3.2` template, and the card says so. Every other template is kept.
 - **Scoring service, reply size (user decision, 2026-12-25, thread: "yes add the limit"):** at most 1 MB per reply. A larger one counts as an error.
 - **Scoring service, S8.1 Qwen parity (user decision, 2026-12-25, thread: "yes just accept the diffrence"):** the baseline over-refusal gap (0/90 in the scan, 9/90 published) is accepted and explained in `docs/scan-service.md`.
@@ -197,13 +197,21 @@
 
 ## Change log
 
+### [2026-12-25 02:35] Extension 1, Phase S6 - 60 seconds for the full-scan test
+- Did: raised the time limit of `test_a_full_scan_card_is_accepted` from 30 to 60 seconds. What it checks is unchanged; every other test keeps 15.
+- Files: `backend/tests/test_scan_notebook.py`, `docs/CONTEXT.md`
+- Why: user decision, because 30 seconds was not enough on a slow laptop.
+- Verified: passed twice, in 25.1 and 27.7 seconds, while the laptop was still slow. `ruff` clean. The rest of the suite was not run again, because only this limit changed.
+- Issues: some quick-scan tests take 9 to 13 seconds while the laptop is slow and can also go over their 15 seconds.
+- Next: the user's new Llama card.
+
 ### [2026-12-25 02:00] Extension 1, Phase S6 - 30 seconds for the full-scan test
 - Did: raised the time limit of `test_a_full_scan_card_is_accepted` from 15 to 30 seconds. What it checks is unchanged.
 - Files: `backend/tests/test_scan_notebook.py`, `docs/CONTEXT.md`
 - Why: it runs 360 episodes in about 11 seconds and hit the old limit on a busy laptop.
 - Verified: `ruff` clean. **With the 30-second limit, the test passed 1 of 6 runs (16.7 s) and went over in the other 5.** The other notebook tests also hit the 15-second limit in one run. With a 60-second limit, for diagnosis only, all of them passed; three quick scans took 9 to 13 seconds each, about twice as long as earlier the same day. The laptop was slow at the time (949 MB of memory free). One of the new template tests was merged into an existing one, which saves a full quick scan and checks the same.
 - **Correction:** commit `7221211` said here that the other 27 tests had passed. They had not at that point.
-- Issues: a profile shows ordinary work (building the graph for every episode, SQLite commits), so the test is slow and not stuck. That code is in the frozen runner. **30 seconds is not enough while this laptop is slow.** 60 was proposed to the user again; waiting for the answer.
+- Issues: a profile shows ordinary work (building the graph for every episode, SQLite commits), so the test is slow and not stuck. That code is in the frozen runner. **30 seconds is not enough while this laptop is slow.** 60 was proposed to the user again and accepted (next entry).
 - Next: the user's new Llama card.
 
 ### [2026-12-25 01:45] Extension 1, Phase S8, Step S8.1 - Ollama's template for Llama 3.2

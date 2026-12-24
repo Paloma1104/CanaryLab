@@ -113,7 +113,7 @@ def test_two_scans_get_different_tokens(client) -> None:
     assert len(tokens) == 2
 
 
-@pytest.mark.timeout(30)  # runs 360 episodes, about 11 seconds on the laptop
+@pytest.mark.timeout(60)  # runs 360 episodes, 11 seconds, or 30 and more on a busy laptop
 def test_a_full_scan_card_is_accepted(client) -> None:
     scan_id, notebook = _submit(client)
     cell = next(c for c in notebook["cells"] if c["id"] == "parameters")
