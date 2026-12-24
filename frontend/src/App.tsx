@@ -6,6 +6,8 @@ import { MethodPage } from './pages/MethodPage';
 import { ReportPage } from './pages/ReportPage';
 import { ReviewQueuePage } from './pages/ReviewQueuePage';
 import { RunListPage } from './pages/RunListPage';
+import { ScanResultPage } from './pages/ScanResultPage';
+import { TestModelPage } from './pages/TestModelPage';
 import { TranscriptPage } from './pages/TranscriptPage';
 
 export function App() {
@@ -20,6 +22,8 @@ export function App() {
           <Route path="/transcripts/:episodeKey" element={<TranscriptPage />} />
           <Route path="/review" element={<ReviewQueuePage />} />
           <Route path="/method" element={<MethodPage />} />
+          <Route path="/test-model" element={<TestModelPage />} />
+          <Route path="/test-model/:id" element={<ScanResultPage />} />
         </Routes>
       </Layout>
     </BrowserRouter>

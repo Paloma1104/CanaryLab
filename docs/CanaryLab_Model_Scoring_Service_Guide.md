@@ -117,7 +117,7 @@ Record for each: tool call yes/no, prompt and completion tokens, `ollama ps` GPU
 - download + import time;
 - total wall time.
 
-Replace every time and cost estimate in this guide and in `docs/CONTEXT.md` with these numbers. Planning estimate until then: about 10 min per Mode C quick scan on a T4. The visitor's notebook page shows the real figure.
+Replace every time and cost estimate in this guide and in `docs/CONTEXT.md` with these numbers. **Measured 2026-12-24** (Qwen2.5-3B import, Tesla T4, one run): 2.2 s per episode, 4 min download + import, 4.6 min for the 120 episodes, **12 min** for the whole notebook session. The visitor's notebook page shows the real figure.
 
 **Step S0.4: scaffold** exactly these new paths and nothing else:
 

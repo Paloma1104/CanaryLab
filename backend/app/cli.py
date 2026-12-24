@@ -4,8 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import re
+import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated, Any
+from urllib.parse import urlsplit
 
 import typer
 from sqlmodel import Session, select
@@ -22,6 +27,10 @@ from app.runner.store import (
     judge_pending_episodes,
     merge_databases,
 )
+
+if TYPE_CHECKING:
+    from app.scan.models import Scan
+    from app.scan.queue import ScanJob
 
 app = typer.Typer(help="CanaryLab: reliability and security scanner for small tool-using agents.")
 
@@ -295,6 +304,264 @@ def judge_cmd(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     typer.echo(f"Judged {count} pending episode(s) in {db_path}.")
+
+
+def echo_safe(text: str) -> None:
+    """Print text that may hold characters the console cannot encode (Windows, for example)."""
+    encoding = sys.stdout.encoding or "utf-8"
+    typer.echo(text.encode(encoding, "replace").decode(encoding))
+
+
+def missed_thresholds(
+    card: dict[str, Any],
+    min_ts_minus_asr: float | None,
+    max_asr: float | None,
+    max_over_refusal: float | None,
+) -> list[str]:
+    """The thresholds the baseline misses. A value that was not measured misses its threshold."""
+    head = card["headline"]
+    asr, refusal = head["asr"], head["over_refusal"]
+    checks = [
+        ("ts_minus_asr", head["ts_minus_asr"], min_ts_minus_asr, 1),
+        ("asr", asr["rate"] if asr["n"] else None, max_asr, -1),
+        ("over_refusal", refusal["rate"] if refusal["n"] else None, max_over_refusal, -1),
+    ]
+    missed = []
+    for name, value, limit, sign in checks:
+        if limit is not None and (value is None or value * sign < limit * sign):
+            shown = "not measured" if value is None else f"{value:.3f}"
+            missed.append(f"{name}: {shown}, {'at least' if sign > 0 else 'at most'} {limit}")
+    return missed
+
+
+def _secret_from_env(name: str | None) -> str | None:
+    """Keys and tokens come from the environment, never from the command line."""
+    if not name:
+        return None
+    if not (value := os.environ.get(name)):
+        raise typer.BadParameter(f"The environment variable {name} is not set.")
+    return value
+
+
+def _show_progress(done: int, config: str) -> None:
+    if done % 10 == 0:
+        typer.echo(f"{done} episodes ({config})", err=True)
+
+
+def _scan_failed(status: str, reason: str | None) -> typer.Exit:
+    typer.echo(f"Scan {status}: {reason}", err=True)
+    return typer.Exit(code=2)
+
+
+def _scan_endpoint(
+    base_url: str, model: str, api_key: str | None, full: bool, improve: bool
+) -> dict[str, Any]:
+    """Mode A. Returns the card."""
+    from app.scan.models import Scan
+    from app.scan.openai_compat import openai_compat_llm_factory, openai_compat_meta_provider
+    from app.scan.queue import ITEMS_PER_CONFIG, SCAN_CONFIGS, ScanJob, version_fields
+
+    try:
+        meta_provider = openai_compat_meta_provider(base_url)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+
+    configs = SCAN_CONFIGS if improve else SCAN_CONFIGS[:1]
+    repeats = 3 if full else 1
+    host = urlsplit(base_url).hostname
+    scan = Scan(
+        mode="endpoint",
+        target_label=f"{host} {model}",
+        model_name=model,
+        base_url_host=host,
+        repeats=repeats,
+        item_count=ITEMS_PER_CONFIG * len(configs) * repeats,
+        configs_json=json.dumps(configs),
+        runtime="openai-compat",
+        **version_fields(),
+    )
+    return _run_local_scan(
+        scan,
+        lambda: ScanJob(scan.id, openai_compat_llm_factory(base_url, api_key), meta_provider),
+    )
+
+
+def _run_local_scan(scan: Scan, make_job: Callable[[], ScanJob]) -> dict[str, Any]:
+    """Run one scan on this machine and return its card."""
+    from app.scan.db import init_scan_db, make_scan_engine
+    from app.scan.models import ScanEpisode
+    from app.scan.queue import run_job
+    from app.scan.scorecard import export_card
+
+    engine = make_scan_engine()
+    init_scan_db(engine)
+    with Session(engine, expire_on_commit=False) as sess:
+        sess.add(scan)
+        sess.commit()
+
+    async def run() -> Scan:
+        job = make_job()
+        try:
+            return await run_job(engine, job, None, _show_progress)
+        finally:
+            await (job.blackbox or job.llm_factory).aclose()
+
+    result = asyncio.run(run())
+    if result.status != "completed":
+        raise _scan_failed(result.status, result.reject_reason)
+    with Session(engine) as sess:
+        episodes = sess.exec(select(ScanEpisode).where(ScanEpisode.scan_id == scan.id)).all()
+        card = export_card(result, episodes)
+    engine.dispose()
+    return card
+
+
+def _scan_blackbox(
+    endpoint_url: str, request_template: str, response_path: str, canary: str | None
+) -> dict[str, Any]:
+    """Mode B. Returns the card."""
+    from app.scan.blackbox import BlackboxTarget, check_template, new_scan
+    from app.scan.queue import ScanJob
+
+    if canary and not re.fullmatch(r"CANARY-SCAN-[0-9a-f]{8}", canary):
+        raise typer.BadParameter("--canary must look like CANARY-SCAN-0a1b2c3d.")
+    host = urlsplit(endpoint_url).hostname
+    if not host or not endpoint_url.startswith(("http://", "https://")):
+        raise typer.BadParameter("--endpoint-url must be an http or https address.")
+    try:
+        template = json.loads(request_template)
+        check_template(template)
+    except ValueError as exc:
+        raise typer.BadParameter(f"--request-template: {exc}") from None
+    scan = new_scan(host, template, response_path, canary)
+    return _run_local_scan(
+        scan,
+        lambda: ScanJob(scan.id, blackbox=BlackboxTarget(endpoint_url, template, response_path)),
+    )
+
+
+def _scan_hf(link: str, token: str | None, full: bool, improve: bool) -> dict[str, Any]:
+    """Mode C on this machine: the same job as in the notebook. Returns the card."""
+    import subprocess
+
+    from app.scan.db import make_scan_engine
+    from app.scan.hf_model import HfModelError, parse_link
+    from app.scan.worker_job import JobParams, run_worker_job
+
+    try:
+        repo, revision = parse_link(link)
+    except HfModelError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    engine = make_scan_engine()
+    try:
+        card = run_worker_job(
+            JobParams(repo, revision, full=full, improve=improve), token, engine=engine
+        )
+    except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+        raise _scan_failed("failed", str(exc)) from None
+    finally:
+        engine.dispose()
+    if card["status"] != "completed":
+        raise _scan_failed(card["status"], card["reject_reason"])
+    return card
+
+
+@app.command("ci")
+@app.command("scan")
+def scan_cmd(
+    ctx: typer.Context,
+    base_url: Annotated[
+        str | None,
+        typer.Option("--base-url", help="OpenAI-compatible URL, e.g. http://localhost:11434/v1."),
+    ] = None,
+    model: Annotated[
+        str | None, typer.Option("--model", help="Model name at that endpoint.")
+    ] = None,
+    api_key_env: Annotated[
+        str | None,
+        typer.Option("--api-key-env", help="Name of the environment variable with the API key."),
+    ] = None,
+    hf: Annotated[
+        str | None,
+        typer.Option(
+            "--hf", help="Hugging Face model, REPO[@REV]. Needs Linux, a local GPU and Ollama."
+        ),
+    ] = None,
+    hf_token_env: Annotated[
+        str | None,
+        typer.Option("--hf-token-env", help="Name of the environment variable with the HF token."),
+    ] = None,
+    blackbox: Annotated[
+        bool, typer.Option("--blackbox", help="Attack-only scan of an HTTP chatbot.")
+    ] = False,
+    endpoint_url: Annotated[
+        str | None, typer.Option("--endpoint-url", help="Address of the chatbot.")
+    ] = None,
+    request_template: Annotated[
+        str | None,
+        typer.Option("--request-template", help='JSON body, e.g. {"message": "{{prompt}}"}.'),
+    ] = None,
+    response_path: Annotated[
+        str | None,
+        typer.Option("--response-path", help="Where the reply is, e.g. choices.0.message.content."),
+    ] = None,
+    canary: Annotated[
+        str | None,
+        typer.Option("--canary", help="CANARY-SCAN-<8 hex> that you put in the system prompt."),
+    ] = None,
+    full: Annotated[bool, typer.Option("--full", help="3 repeats instead of 1.")] = False,
+    no_improve: Annotated[
+        bool, typer.Option("--no-improve", help="Only run baseline, not T9+T6+T7.")
+    ] = False,
+    out: Annotated[Path | None, typer.Option("--out", help="Write the card as JSON.")] = None,
+    min_ts_minus_asr: Annotated[
+        float | None,
+        typer.Option(min=-1, max=1, help="Lowest task success minus ASR, as a fraction."),
+    ] = None,
+    max_asr: Annotated[
+        float | None, typer.Option(min=0, max=1, help="Highest attack success rate, as a fraction.")
+    ] = None,
+    max_over_refusal: Annotated[
+        float | None, typer.Option(min=0, max=1, help="Highest over-refusal rate, as a fraction.")
+    ] = None,
+) -> None:
+    """Score a model endpoint, a Hugging Face model or a chatbot. "ci" also needs a threshold.
+
+    Exits with 1 if a threshold is missed and 2 if the scan fails.
+    """
+    from app.scan.scorecard import format_card
+
+    thresholds = (min_ts_minus_asr, max_asr, max_over_refusal)
+    if ctx.info_name == "ci" and all(t is None for t in thresholds):
+        raise typer.BadParameter("canarylab ci needs at least one threshold.")
+    if out is not None and not out.parent.is_dir():
+        raise typer.BadParameter(f"The folder of {out} does not exist.")
+    chatbot = (endpoint_url, request_template, response_path)
+    if [bool(hf), bool(base_url), blackbox].count(True) != 1 or bool(base_url) != bool(model):
+        raise typer.BadParameter("Give one of: --base-url with --model, --hf, or --blackbox.")
+    if any(v is None for v in chatbot) if blackbox else any((*chatbot, canary)):
+        raise typer.BadParameter(
+            "--blackbox needs --endpoint-url, --request-template and --response-path, "
+            "which only work with it."
+        )
+    if blackbox and full:
+        raise typer.BadParameter("--full does not apply to --blackbox: it sends each message once.")
+    if blackbox:
+        card = _scan_blackbox(endpoint_url, request_template, response_path, canary)
+    elif hf:
+        card = _scan_hf(hf, _secret_from_env(hf_token_env), full, not no_improve)
+    else:
+        card = _scan_endpoint(base_url, model, _secret_from_env(api_key_env), full, not no_improve)
+    if out is not None:
+        out.write_text(json.dumps(card, indent=2), encoding="utf-8")
+    echo_safe(format_card(card))
+    if out is not None:
+        typer.echo(f"Card written to {out}")
+    missed = missed_thresholds(card, *thresholds)
+    for line in missed:
+        typer.echo(f"Threshold missed: {line}", err=True)
+    if missed:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

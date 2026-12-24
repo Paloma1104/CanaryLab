@@ -1,6 +1,6 @@
 # Render Blueprint for the CanaryLab API (read-only demo).
 # Spec: https://render.com/docs/blueprint-spec (checked 2026-12-23).
-# The API serves stored runs only: no Ollama, no judge, no secrets. Do not add GROQ_API_KEY here.
+# Neither service uses Ollama or the judge. Do not add GROQ_API_KEY to either.
 services:
   - type: web
     name: canarylab-api
@@ -18,5 +18,27 @@ services:
       - key: CANARYLAB_DB_PATH
         value: /app/seed/canarylab_seed.db
       # Gzipped transcripts shipped with the seed (results/transcripts/*.jsonl.gz).
+      - key: CANARYLAB_TRANSCRIPTS_DIR
+        value: /app/seed/transcripts
+  # Model scoring service (Extension 1, Step S8.2): the same image with /scans turned on.
+  # The user sets every "sync: false" value in the Render dashboard. Never commit them.
+  - type: web
+    name: canarylab-scan-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      # Set to 1. Without it this service runs as an ordinary writable API with no /scans,
+      # so check that /health shows "scan_queue". Do not use CANARYLAB_READ_ONLY here: it blocks scans.
+      - key: CANARYLAB_SCAN_SERVICE
+        sync: false
+      # A long random value.
+      - key: SCAN_IP_SALT
+        sync: false
+      # The published seed, opened read-only in scan mode.
+      - key: CANARYLAB_DB_PATH
+        value: /app/seed/canarylab_seed.db
       - key: CANARYLAB_TRANSCRIPTS_DIR
         value: /app/seed/transcripts

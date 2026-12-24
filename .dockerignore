@@ -4,6 +4,7 @@
 !backend/pyproject.toml
 !backend/uv.lock
 !backend/app
+!kaggle/canarylab_model_scan.ipynb
 !results/canarylab_seed.db
 !results/transcripts
 !results/hand_label_sample.json

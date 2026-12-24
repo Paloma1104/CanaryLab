@@ -4,6 +4,8 @@ import type {
   ReviewItem,
   RunReport,
   RunSummary,
+  ScanEpisode,
+  ScanState,
   TranscriptResponse,
 } from './types';
 
@@ -74,4 +76,56 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getTargets: () => requestJson<Array<Record<string, unknown>>>('/targets'),
+};
+
+// --- Scan service (Extension 1). A separate deployment; unset means scanning is switched off. ---
+
+export const SCAN_API_URL = (
+  (import.meta.env.VITE_SCAN_API_URL as string | undefined) || ''
+).replace(/\/+$/, '');
+
+async function requestScan<T>(path: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(`${SCAN_API_URL}${path}`, init);
+  if (!resp.ok) {
+    const body = (await resp.json().catch(() => null)) as { detail?: unknown } | null;
+    const detail = body?.detail;
+    if (Array.isArray(detail)) {
+      // Field errors: name the field, which is the last part of its location.
+      const lines = detail.map(
+        (d: { loc?: unknown[]; msg?: string }) => `${String(d.loc?.slice(-1)[0] ?? '')}: ${d.msg}`
+      );
+      throw new Error(lines.join('. '));
+    }
+    throw new Error(typeof detail === 'string' ? detail : `The scan service answered ${resp.status}.`);
+  }
+  return (await resp.json()) as T;
+}
+
+const postJson = (body: string): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body,
+});
+
+export const scanApi = {
+  getQueue: () =>
+    requestScan<{ scan_queue?: { running: number; waiting: number; max_waiting: number } }>(
+      '/health'
+    ),
+  submit: (payload: Record<string, unknown>) =>
+    requestScan<{ id: string; status: string; queue_position: number | null }>(
+      '/scans',
+      postJson(JSON.stringify(payload))
+    ),
+  importCard: (fileText: string) =>
+    requestScan<{ id: string; status: string; attached: boolean }>(
+      '/scans/import',
+      postJson(fileText)
+    ),
+  getCanary: () => requestScan<{ canary: string }>('/scans/blackbox/canary'),
+  getScan: (id: string) => requestScan<ScanState>(`/scans/${encodeURIComponent(id)}`),
+  getEpisodes: (id: string) =>
+    requestScan<ScanEpisode[]>(`/scans/${encodeURIComponent(id)}/episodes`),
+  fileUrl: (id: string, file: 'scorecard.json' | 'badge.svg' | 'notebook.ipynb') =>
+    `${SCAN_API_URL}/scans/${encodeURIComponent(id)}/${file}`,
 };

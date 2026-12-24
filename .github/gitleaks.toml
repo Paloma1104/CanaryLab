@@ -26,3 +26,12 @@ condition = "AND"
 regexTarget = "line"
 regexes = [ '''"episode_key": "[0-9a-f]{64}"''' ]
 paths = [ '''(^|/)results/hand_label_sample\.json$''' ]
+
+# User decision 2026-12-25: a made-up API key in the scan service's tests, which prove that
+# pasted keys are never stored. Only this exact text, and only in these two files.
+[[rules.allowlists]]
+description = "Fake API key in two scan service test files"
+condition = "AND"
+regexTarget = "line"
+regexes = [ '''^\s*KEY = "test-key-VERY-SECRET-0001"\s*$''' ]
+paths = [ '''(^|/)backend/tests/(scan_helpers|test_scan_openai_compat)\.py$''' ]

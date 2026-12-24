@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { to: '/charts', label: 'Trade-off & Cost' },
   { to: '/review', label: 'Review Queue' },
   { to: '/method', label: 'Method' },
+  { to: '/test-model', label: 'Test a model' },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
