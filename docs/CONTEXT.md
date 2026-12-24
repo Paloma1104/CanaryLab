@@ -59,10 +59,10 @@
 ## Open questions
 - *Answered 2026-12-25:* the Qwen over-refusal gap in S8.1 is **accepted** (see Decisions log).
 - *Answered 2026-12-24:* chatbot replies the rules cannot decide stay **out of the attack score** (see Decisions log).
-- **(2026-12-24) Response size (settle at the deploy, Step S8.2):** a visitor's endpoint or chatbot can send a very large response, and the service reads it whole. The free instance has little memory. There is no size limit yet.
+- **(2026-12-24) Response size (asked 2026-12-25, proposal: 1 MB):** a visitor's endpoint or chatbot can send a very large response, and the service reads it whole. The free instance has little memory. There is no size limit yet.
 - **(2026-12-24) Visitor IP on Render (settle at the deploy, Step S8.2):** Render's docs do not say which header carries the visitor's address or whether a visitor can fake it. Cloudflare's docs say an incoming `X-Forwarded-For` is kept, so its first entry can be faked. The service therefore uses the connecting address, which behind a proxy may be shared by all visitors (3 scans per day in total). After a live test, set `SCAN_CLIENT_IP_HEADER`.
 - *Answered 2026-12-24:* card size limit, `chat_template.jinja`, and Colab for Mode C (see Decisions log).
-- **(2026-12-24) Where `scans.db` lives:** the guide names no setting, so it is created in the working directory. To settle before the deploy (Phase S8), because Render's free disk is wiped on restart.
+- *Settled 2026-12-25:* `scans.db` stays in the working directory (`/app` in the image). D4 already accepts that scans vanish on restart, so no setting is needed.
 - *Answered 2026-12-24:* Mode C import route (D5) → **option A, llama.cpp** (see Decisions log).
 - *Answered 2026-12-24:* D1, D6 and D7 (see Decisions log).
 - **(2026-12-23) Method page Ollama version:** the dashboard Method page states Ollama `0.40.24`, but the published Stage 3 rows record `0.40.25`. Should the page text be corrected to name both versions, or to `0.40.25`? It has not been changed.
@@ -192,6 +192,19 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-25 00:45] Extension 1, Phase S8, Step S8.2 - deployment prepared, nothing deployed
+- Did: added `canarylab-scan-api` (free plan, same image) to `render.yaml`, with `CANARYLAB_SCAN_SERVICE` and `SCAN_IP_SALT` as `sync: false`. The settings of `canarylab-api` are unchanged.
+- Files: `render.yaml`, `docs/CONTEXT.md`
+- Why: scoring-service guide Step S8.2.
+- Verified: the YAML parses. The app was started in-process with these settings on a copy of the seed: `/health` shows `scan_queue`, `/runs` lists 102 runs, `POST /runs` is 403, `POST /scans` reaches validation (422). The Docker image was not built, and nothing ran on Render.
+- **Render facts (docs read 2026-12-25):**
+  - A Blueprint syncs by default on every push to its linked branch and deploys added services. "Auto Sync" can be set to "No" in the Blueprint's settings (render.com/docs/infrastructure-as-code). **So merging this branch to `main` may create the service. Do not merge before the user approves the deploy.**
+  - `sync: false` values are accepted only when a service is first created. How they are asked for when a service is added to an existing Blueprint is not stated, so check them by hand.
+  - Free plan: 512 MB of memory, spin-down after 15 minutes without inbound traffic, 750 instance hours per workspace and month. Without a payment method, going over suspends the free services (render.com/docs/free).
+- **Check after the deploy:** `/health` must show `scan_queue`. If `CANARYLAB_SCAN_SERVICE` is not set, the service runs as an ordinary API that accepts writes.
+- Issues: response size limit (Open questions); visitor IP header needs a live test.
+- Next: the Llama card, then the user's approval to deploy.
 
 ### [2026-12-25 00:35] Extension 1, Phase S8, Step S8.1 - Qwen difference accepted
 - Did: logged the user's decision and added the difference to the service docs.
