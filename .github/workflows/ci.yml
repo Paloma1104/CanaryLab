@@ -95,6 +95,47 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  # Scoring service guide, Step S5.4: the extension leaves the existing dashboard unchanged.
+  existing-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the pre-extension commit
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.12"
+      - name: Existing files are unchanged
+        run: node frontend/scripts/check-existing-ui.mjs diff
+      - name: Start the read-only API on a copy of the seed
+        working-directory: backend
+        env:
+          CANARYLAB_READ_ONLY: "1"
+          CANARYLAB_DB_PATH: ${{ runner.temp }}/seed.db
+          CANARYLAB_TRANSCRIPTS_DIR: ${{ github.workspace }}/results/transcripts
+        run: |
+          cp ../results/canarylab_seed.db "$CANARYLAB_DB_PATH"
+          uv sync --locked --extra dev
+          nohup uv run uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+      - name: Start the dashboard
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          nohup npm run preview -- --port 4173 --strictPort > "$RUNNER_TEMP/web.log" 2>&1 &
+      - name: Every existing page renders without console errors
+        run: |
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8000/health
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:4173/
+          node frontend/scripts/check-existing-ui.mjs routes
+      - name: Show logs
+        if: failure()
+        run: cat "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/web.log"
+
   docker-build:
     runs-on: ubuntu-latest
     steps:

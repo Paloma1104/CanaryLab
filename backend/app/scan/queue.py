@@ -303,6 +303,15 @@ class ScanQueue:
         self._jobs.put_nowait(job)
         return len(self._active) - 1
 
+    def counts(self) -> dict[str, int]:
+        """How busy the queue is, for the dashboard."""
+        active = len(self._active)
+        return {
+            "running": min(active, 1),
+            "waiting": max(active - 1, 0),
+            "max_waiting": MAX_WAITING,
+        }
+
     def position(self, scan_id: str) -> int | None:
         return self._active.index(scan_id) if scan_id in self._active else None
 

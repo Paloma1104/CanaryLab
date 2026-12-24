@@ -168,6 +168,20 @@ def test_forwarded_headers_count_only_when_configured(service, idle_worker, monk
     assert statuses() == [202, 202, 202, 202]
 
 
+def test_health_shows_the_queue_only_in_scan_service_mode(
+    service, idle_worker, monkeypatch
+) -> None:
+    with TestClient(create_app()) as client:
+        empty = client.get("/health").json()["scan_queue"]
+        assert empty == {"running": 0, "waiting": 0, "max_waiting": 5}
+        for _ in range(3):
+            client.post("/scans", json=endpoint_body())
+        assert client.get("/health").json()["scan_queue"]["waiting"] == 2
+    monkeypatch.setenv("CANARYLAB_SCAN_SERVICE", "0")
+    with TestClient(create_app()) as client:
+        assert "scan_queue" not in client.get("/health").json()
+
+
 def test_a_restart_fails_waiting_scans(service, idle_worker) -> None:
     with TestClient(create_app()) as client:
         scan_id = client.post("/scans", json=endpoint_body()).json()["id"]

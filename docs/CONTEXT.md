@@ -8,7 +8,7 @@
 - **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
 
 ## Scan service (Extension 1)
-- **Phases S0 to S4 are done**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S5 (the "Test a model" tab).
+- **Phases S0 to S4 are done, and S5 except its Mode B and C browser check**, on branch `claude/project-thread-2epguu`. D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S6 (Hugging Face models).
 - **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
 - **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
@@ -180,6 +180,26 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-24 21:14] Extension 1, Phase S5, Steps S5.1 to S5.4 - the "Test a model" tab
+- Did:
+  - **S5.1:** `/test-model` with three tabs (Hugging Face model, model endpoint, chatbot URL), consent, public/private and queue status. Keys and tokens are password fields and are cleared when the tab changes.
+  - **S5.2:** `/test-model/:id` with progress (every 3 s), notebook steps, score card, "How to improve", a new transcript panel, and the download and copy buttons.
+  - **S5.3:** one nav entry, two routes, `VITE_SCAN_API_URL`. Unset: "Scanning is not enabled on this deployment" and no request.
+  - **S5.4:** `frontend/scripts/check-existing-ui.mjs` (`diff` and `routes`) and the CI job `existing-ui`.
+- Files: `frontend/src/{App.tsx,api.ts,types.ts}`, `frontend/src/components/Layout.tsx`, `frontend/src/components/scan/*`, `frontend/src/pages/{TestModelPage,ScanResultPage}.tsx`, `frontend/scripts/check-existing-ui.mjs`, `.github/workflows/ci.yml`, `backend/app/{main.py,scan/queue.py}`, `backend/tests/test_scan_api.py`, `docs/CONTEXT.md`
+- Why: scoring-service guide Phase S5. Notes:
+  - `/health` gets a `scan_queue` field in scan-service mode only, because the guide wants queue status on the page but lists no route for it.
+  - The weight-upload hint uses `hf upload ... --private` (checked in the Hugging Face CLI reference today).
+  - The browser check drives Chrome or Edge directly, so it adds no package.
+  - Results vanish when the free server restarts (D4), and the page says so.
+- Verified:
+  - A Mode A scan was started, followed and read in the browser against a fake provider, including a transcript.
+  - Lighthouse accessibility (13.9.1): 100 on `/test-model`, 98 on the result page. The heading order it flagged is fixed.
+  - `diff` passes, and fails when an existing page is changed. `routes`: all 7 existing pages render without console errors on a seed copy.
+  - `npm run build` passes. The page fits a 375 px wide screen.
+- Issues: the dashboard has no favicon, so `/` always logs one 404; the check ignores it. The CI job itself runs only on a pull request or on `main`, so it has not run yet.
+- Next: Phase S6. Then check Modes C and B in the browser, which finishes S5.
 
 ### [2026-12-24 21:06] Extension 1, Phase S4, Steps S4.1 to S4.5 - score card, badge, CLI, CI gate
 - Did:

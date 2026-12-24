@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -97,13 +98,16 @@ def create_app() -> FastAPI:
             return await call_next(request)
 
     @application.get("/health")
-    def health() -> dict[str, str | bool]:
-        return {
+    def health() -> dict[str, Any]:
+        info: dict[str, Any] = {
             "status": "ok",
             "version": application.version,
             "harness_version": HARNESS_VERSION,
             "read_only": read_only,
         }
+        if settings.scan_service:
+            info["scan_queue"] = application.state.scan_queue.counts()
+        return info
 
     application.include_router(targets_router)
     application.include_router(items_router)

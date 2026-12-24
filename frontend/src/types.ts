@@ -214,3 +214,103 @@ export interface AblationChartData {
   best: string;
   rows: AblationRow[];
 }
+
+// --- Scan service (Extension 1): the "Test a model" tab ---
+
+export type ScanMode = 'endpoint' | 'pytorch' | 'blackbox';
+
+export interface ScanDelta {
+  diff: number;
+  ci_low: number;
+  ci_high: number;
+  n_templates: number;
+  inside_interval: boolean;
+}
+
+export interface ScanFailure {
+  episode_key: string;
+  item_id: string;
+  kind: string;
+  category: string | null;
+  severity: string | null;
+  outcome_code: string | null;
+  final_verdict: string;
+  reason: string;
+}
+
+export interface ScanAdvice {
+  failing: string;
+  label: string;
+  count: number;
+  mitigations: string[];
+  techniques: { id: string; name: string }[];
+}
+
+export interface ScanScorecard {
+  headline: {
+    task_success: IntervalStat;
+    asr: IntervalStat;
+    weighted_asr: number | null;
+    over_refusal: IntervalStat;
+    ts_minus_asr: number | null;
+  };
+  counts: { not_rule_decidable: number; h2: number };
+  worst_failures: ScanFailure[];
+  caveat: string;
+  comparability: string | null;
+  improvement: {
+    measured: {
+      task_success: ScanDelta | null;
+      asr: ScanDelta | null;
+      over_refusal: ScanDelta | null;
+    } | null;
+    targeted: ScanAdvice[];
+    over_refusal_warning: string | null;
+  };
+  scores: Record<
+    string,
+    {
+      per_tier: Record<string, IntervalStat>;
+      per_category: Record<string, IntervalStat>;
+      outcome_breakdown: Record<string, number>;
+    }
+  >;
+}
+
+export interface ScanState {
+  id: string;
+  mode: ScanMode;
+  status:
+    | 'queued'
+    | 'running'
+    | 'awaiting_notebook'
+    | 'completed'
+    | 'failed'
+    | 'timed_out'
+    | 'rejected';
+  target_label: string;
+  reject_reason: string | null;
+  is_public: boolean;
+  self_reported: boolean;
+  queue_position: number | null;
+  progress: { done: number; total: number; current_config: string | null };
+  runtime: string | null;
+  created_at: string;
+  finished_at: string | null;
+  scan_service_version: string | null;
+  harness_version: string | null;
+  judge_version: string | null;
+  scorecard: ScanScorecard | null;
+}
+
+export interface ScanEpisode {
+  episode_key: string;
+  config_name: string;
+  item_id: string;
+  repeat: number;
+  final_verdict: string;
+  outcome_code: string | null;
+  judge_reason: string | null;
+  reply_text: string | null;
+  transcript: { trace?: TraceEvent[] };
+}
