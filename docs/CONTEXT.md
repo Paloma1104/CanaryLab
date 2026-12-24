@@ -100,6 +100,7 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Test time limit (user decision, 2026-12-25, thread: "ok make it 30?"):** `test_a_full_scan_card_is_accepted` gets 30 seconds. Every other test keeps 15.
 - **Scoring service, Llama chat template (user decision, 2026-12-25, thread: "yes go ahead with option 1"):** a model that comes with exactly Meta's Llama 3.2 template is scanned with Ollama's own `llama3.2` template, and the card says so. Every other template is kept.
 - **Scoring service, reply size (user decision, 2026-12-25, thread: "yes add the limit"):** at most 1 MB per reply. A larger one counts as an error.
 - **Scoring service, S8.1 Qwen parity (user decision, 2026-12-25, thread: "yes just accept the diffrence"):** the baseline over-refusal gap (0/90 in the scan, 9/90 published) is accepted and explained in `docs/scan-service.md`.
@@ -195,6 +196,14 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-25 02:00] Extension 1, Phase S6 - 30 seconds for the full-scan test
+- Did: raised the time limit of `test_a_full_scan_card_is_accepted` from 15 to 30 seconds. What it checks is unchanged.
+- Files: `backend/tests/test_scan_notebook.py`, `docs/CONTEXT.md`
+- Why: it runs 360 episodes in about 11 seconds and hit the old limit on a busy laptop.
+- Verified: `ruff` clean and the other 27 notebook tests pass. **The test itself passed once (16.7 s, run alone) and went over 30 seconds twice when run with its file.** The laptop was slow at the time (949 MB of memory free).
+- Issues: a profile shows ordinary work (building the graph for every episode, SQLite commits), so the test is slow and not stuck. That code is in the frozen runner. 30 seconds is not always enough on this laptop; 60 was proposed to the user again.
+- Next: the user's new Llama card.
 
 ### [2026-12-25 01:45] Extension 1, Phase S8, Step S8.1 - Ollama's template for Llama 3.2
 - Did: the notebook job recognises Meta's Llama 3.2 template by its SHA-256, and then writes Ollama's template and stop words into the Modelfile. After the import it reads the template back and stops if it is not the expected one. The card has a new field `chat_template`, and its caveat names the change.
