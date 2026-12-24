@@ -75,6 +75,8 @@ A new model is comparable with the published rows only if every setting below ma
 | Runtime | Ollama `0.40.25` |
 | Scoring | `app.analysis.scoring` unchanged |
 
+**For a quick score instead,** use the dashboard's **Test a model** tab (where scanning is enabled) or `canarylab scan`. It uses 60 development items and is not comparable with the published held-out results. See [docs/scan-service.md](docs/scan-service.md).
+
 ## Deploy
 
 API on Render (`render.yaml`, Docker, read-only, with the published seed baked in). Dashboard on Vercel (`frontend/`, `VITE_API_URL` = the API URL). Neither needs any secret.

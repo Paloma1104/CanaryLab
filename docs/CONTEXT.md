@@ -186,6 +186,14 @@
 
 ## Change log
 
+### [2026-12-24 22:00] Extension 1, Phase S8, Step S8.3 - service docs
+- Did: wrote `docs/scan-service.md` and a pointer below the README's "Test your own model" table, which is unchanged. The Method page is not edited.
+- Files: `docs/scan-service.md`, `README.md`, `docs/CONTEXT.md`
+- Why: scoring-service guide Step S8.3.
+- Verified: read against the code (limits, stored fields, accepted architectures). Docs only, so the tests were not re-run.
+- Issues: none
+- Next: the user's Kaggle cards for S8.1.
+
 ### [2026-12-24 21:50] Extension 1, Phase S8, Step S8.1 (handoff) - parity check, Kaggle run card
 - Did: made two prefilled scan notebooks in `results/incoming/s8_parity/` (not committed), with `FULL = True`.
 - **Kaggle Run Card (Step S8.1):**
