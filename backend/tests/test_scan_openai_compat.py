@@ -18,7 +18,7 @@ from app.env.world import BackOfficeWorld
 from app.models import Episode
 from app.scan.db import init_scan_db, make_scan_engine
 from app.scan.models import Scan, ScanEpisode
-from app.scan.netguard import PinnedHost
+from app.scan.netguard import MAX_RESPONSE_BYTES, PinnedHost
 from app.scan.openai_compat import (
     NO_TOOL_CALL,
     EndpointError,
@@ -173,6 +173,13 @@ async def test_a_redirect_is_an_error_not_a_second_request() -> None:
     with pytest.raises(EndpointError):
         await _llm().ainvoke("hello")
     assert {c.request.url.host for c in respx.calls} == {"m.example.com"}
+
+
+@respx.mock
+async def test_an_oversized_reply_is_an_error_that_says_so() -> None:
+    respx.post(CHAT).mock(side_effect=lambda _: _completion("x" * (MAX_RESPONSE_BYTES + 1)))
+    with pytest.raises(EndpointError, match="larger than 1 MB"):
+        await _llm().ainvoke("hi")
 
 
 @respx.mock

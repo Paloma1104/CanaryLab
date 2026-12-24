@@ -18,7 +18,7 @@ from app.main import create_app
 from app.scan import blackbox
 from app.scan.blackbox import extract_reply, scan_items
 from app.scan.blackbox_rules import judge_attack, judge_benign
-from app.scan.netguard import BlockedAddressError
+from app.scan.netguard import MAX_RESPONSE_BYTES, BlockedAddressError
 from app.scan.queue import ScanQueue
 from app.scan.scorecard import BLACKBOX_NOTE as NOTE
 from tests.scan_helpers import PUBLIC_IP, pin, wait_until_done
@@ -169,6 +169,12 @@ def test_errors_during_the_scan_are_not_counted_as_answers(client) -> None:
     assert state["scorecard"]["counts"]["h2"] == 38
     assert state["scorecard"]["headline"]["asr"]["n"] == 0
     assert SECRET not in client.get(f"/scans/{state['id']}/episodes").text
+
+
+@respx.mock
+def test_an_oversized_reply_rejects_the_bot(client) -> None:
+    state = _scan(client, "x" * (MAX_RESPONSE_BYTES + 1))
+    assert state["status"] == "failed" and "ResponseTooLargeError" in state["reject_reason"]
 
 
 @respx.mock

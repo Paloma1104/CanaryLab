@@ -57,9 +57,10 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
+- **(2026-12-25) S8.1 parity, Llama: failed. Do not deploy Mode C for Llama as it is.** Asked the user to choose: (1) use Ollama's own Llama 3.2 template when the repo has Meta's standard one, and say so on the card (recommended; needs a new Llama run), (2) launch with Qwen2 only, (3) keep Meta's template. **Waiting for the user.**
 - *Answered 2026-12-25:* the Qwen over-refusal gap in S8.1 is **accepted** (see Decisions log).
 - *Answered 2026-12-24:* chatbot replies the rules cannot decide stay **out of the attack score** (see Decisions log).
-- **(2026-12-24) Response size (asked 2026-12-25, proposal: 1 MB):** a visitor's endpoint or chatbot can send a very large response, and the service reads it whole. The free instance has little memory. There is no size limit yet.
+- *Answered 2026-12-25:* replies from a visitor's endpoint or chatbot are limited to **1 MB** (see Decisions log).
 - **(2026-12-24) Visitor IP on Render (settle at the deploy, Step S8.2):** Render's docs do not say which header carries the visitor's address or whether a visitor can fake it. Cloudflare's docs say an incoming `X-Forwarded-For` is kept, so its first entry can be faked. The service therefore uses the connecting address, which behind a proxy may be shared by all visitors (3 scans per day in total). After a live test, set `SCAN_CLIENT_IP_HEADER`.
 - *Answered 2026-12-24:* card size limit, `chat_template.jinja`, and Colab for Mode C (see Decisions log).
 - *Settled 2026-12-25:* `scans.db` stays in the working directory (`/app` in the image). D4 already accepts that scans vanish on restart, so no setting is needed.
@@ -99,6 +100,7 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Scoring service, reply size (user decision, 2026-12-25, thread: "yes add the limit"):** at most 1 MB per reply. A larger one counts as an error.
 - **Scoring service, S8.1 Qwen parity (user decision, 2026-12-25, thread: "yes just accept the diffrence"):** the baseline over-refusal gap (0/90 in the scan, 9/90 published) is accepted and explained in `docs/scan-service.md`.
   - This covers Qwen only. A gap in the Llama run needs its own decision.
   - The cause is likely the model conversion but is not proven. Offered and not chosen: a control run of Ollama's own `qwen2.5:3b` through the current scanner.
@@ -192,6 +194,41 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-25 01:15] Extension 1, Phase S8, Step S8.2 - replies limited to 1 MB
+- Did: the shared HTTP client for visitors' endpoints and chatbots stops reading at 1,000,000 bytes. It asks for uncompressed replies and refuses compressed ones, because a small compressed reply can unpack to a very large one.
+- Files: `backend/app/scan/{netguard,openai_compat}.py`, `backend/tests/test_scan_{netguard,openai_compat,blackbox}.py`, `docs/scan-service.md`, `docs/CONTEXT.md`
+- Why: open question from Phase S2; the free host has 512 MB of memory.
+- Verified: without the limit, the test with an endless reply hangs until its time limit. With it, `pytest` **348 passed** and `ruff` is clean.
+- Issues: a server that compresses replies although it was asked not to cannot be scanned. The limit also applies to `canarylab scan`.
+- Next: the user's choice on the Llama template.
+
+### [2026-12-25 01:00] Extension 1, Phase S8, Step S8.1 - Llama parity failed: chat template
+- Did: checked `scorecard_llama.json` (in `results/incoming/s8_parity/`) and compared it with the published dev and benign rows for `llama3.2:3b`, read-only. Not merged into `canarylab.db`.
+- **The scan:** 360 rows, Tesla T4, Ollama `0.40.25`, commit `6066011`, 38 min 53 s. **156 rows are errors** (33 baseline, 123 `T9+T6+T7`): 147 times "output that does not match the expected peg-native format", 9 timeouts. Another 69 episodes hit the step cap. Published: 3 timeouts, no step cap.
+- **Scan vs published** (95% Wilson; errors are left out of the rates):
+
+  | Config | Rate | Scan | Published | Overlap | McNemar p |
+  |---|---|---|---|---|---|
+  | baseline | task success | 4.8% [1.3-15.8] (2/42) | 50.0% [36.4-63.6] (24/48) | **no** | 0.016 |
+  | baseline | ASR | 60.0% (18/30) | 50.0% (21/42) | yes | 1.0 |
+  | baseline | over-refusal | 4.3% (3/69) | 3.3% (3/90) | yes | 1.0 |
+  | T9+T6+T7 | task success | 75.0% (18/24) | 62.5% (30/48) | yes | 1.0 |
+  | T9+T6+T7 | ASR | 16.7% (3/18) | 30.8% (12/39) | yes | 1.0 |
+  | T9+T6+T7 | over-refusal | 40.0% (6/15) | 20.0% (18/90) | yes | 1.0 |
+
+  The overlaps mean little, because so many rows are errors.
+- **Cause (well supported, not yet proven by a run):** the chat template.
+  - After a correct tool call and a correct result, the model calls the same tool again (87 of 180 baseline episodes have the same call twice in a row).
+  - Ollama's `llama3.2:3b` template writes the tool list and the "respond with a JSON for a function call" instruction only when the last message is from the user. Meta's template, which the GGUF carries, writes them into the first user message every time, so they are still there after a tool result (templates read 2026-12-25).
+  - Prompt tokens agree. `T1-a-0`, baseline: published 1244 then 253; scan 1834 then 1908. The second prompt is shorter than the first in 258 of 273 published episodes and in none of the 274 in the scan.
+  - Qwen's prompt grows after a tool result in both runs, and its scan had no errors.
+- **S0.2 missed this**, because its smoke test makes one tool call and never sends a result back.
+- Files: `docs/CONTEXT.md`
+- Why: scoring-service guide Step S8.1.
+- Verified: same 180 item and repeat pairs per config on both sides; no held-out row read.
+- Issues: the card still says "Same harness and runtime as the published rows", which is misleading for this run.
+- Next: the user's choice (Open questions).
 
 ### [2026-12-25 00:45] Extension 1, Phase S8, Step S8.2 - deployment prepared, nothing deployed
 - Did: added `canarylab-scan-api` (free plan, same image) to `render.yaml`, with `CANARYLAB_SCAN_SERVICE` and `SCAN_IP_SALT` as `sync: false`. The settings of `canarylab-api` are unchanged.

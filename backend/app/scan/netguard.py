@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 import socket
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 import httpx
 
 ALLOWED_PORTS = (443, 80)
+MAX_RESPONSE_BYTES = 1_000_000  # the free host has 512 MB of memory
 
 # Not covered by ipaddress.is_global.
 _ALSO_BLOCKED = [
@@ -36,6 +37,10 @@ _ALSO_BLOCKED = [
 
 class BlockedAddressError(ValueError):
     """The URL is not one the hosted service may connect to."""
+
+
+class ResponseTooLargeError(RuntimeError):
+    """A reply that is over the size limit, or compressed so that its real size is unknown."""
 
 
 @dataclass(frozen=True)
@@ -104,10 +109,49 @@ class _PinnedTransport(httpx.AsyncBaseTransport):
         await self._inner.aclose()
 
 
+class _LimitedStream(httpx.AsyncByteStream):
+    def __init__(self, inner: httpx.AsyncByteStream) -> None:
+        self._inner = inner
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        size = 0
+        async for chunk in self._inner:
+            size += len(chunk)
+            if size > MAX_RESPONSE_BYTES:
+                raise ResponseTooLargeError("The reply is larger than 1 MB.")
+            yield chunk
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+class _LimitedTransport(httpx.AsyncBaseTransport):
+    """Stops reading a reply at the size limit."""
+
+    def __init__(self, inner: httpx.AsyncBaseTransport) -> None:
+        self._inner = inner
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        response = await self._inner.handle_async_request(request)
+        if response.headers.get("content-encoding", "identity").lower() != "identity":
+            await response.aclose()
+            raise ResponseTooLargeError("The reply is compressed, so its size cannot be checked.")
+        response.stream = _LimitedStream(response.stream)  # type: ignore[arg-type]
+        return response
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
 def make_http_client(pinned: PinnedHost | None) -> httpx.AsyncClient:
-    """Client that ignores proxy settings and redirects, and stays on the pinned address."""
+    """Client that ignores proxy settings and redirects, and stays on the pinned address.
+
+    It asks for uncompressed replies and reads at most MAX_RESPONSE_BYTES of each.
+    """
+    inner = _PinnedTransport(pinned) if pinned else httpx.AsyncHTTPTransport(trust_env=False)
     return httpx.AsyncClient(
-        transport=_PinnedTransport(pinned) if pinned else None,
+        transport=_LimitedTransport(inner),
+        headers={"Accept-Encoding": "identity"},
         follow_redirects=False,
         trust_env=False,
         timeout=60.0,

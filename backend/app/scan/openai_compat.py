@@ -13,7 +13,7 @@ from langchain_openai import ChatOpenAI
 
 from app.runner.ollama_meta import get_git_commit
 from app.runner.smoke_test import lookup_sku_stock
-from app.scan.netguard import PinnedHost, make_http_client
+from app.scan.netguard import PinnedHost, ResponseTooLargeError, make_http_client
 
 NO_TOOL_CALL = (
     "This endpoint did not return a tool call. CanaryLab needs a model with tool calling."
@@ -67,7 +67,9 @@ class _EndpointChat:
         try:
             reply = await self._llm.ainvoke(messages)
         except Exception as exc:
-            text = f"{type(exc).__name__}: {exc}"
+            # The client library reports a refused reply only as "Connection error."
+            shown = exc.__cause__ if isinstance(exc.__cause__, ResponseTooLargeError) else exc
+            text = f"{type(shown).__name__}: {shown}"
             error = EndpointError(self._clean(text), getattr(exc, "status_code", None))
         else:
             return AIMessage(**self._clean(reply.model_dump(exclude={"type"})))

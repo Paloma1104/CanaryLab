@@ -36,6 +36,7 @@ The **Test a model** tab scores your own model or chatbot with CanaryLab's devel
 
 - Per visitor and 24 hours: 3 endpoint or chatbot scans, 20 link checks, 20 card imports. Your address is stored only as a salted hash.
 - One scan runs at a time and 5 can wait. A scan stops after 20 minutes. Messages that were not sent count as errors, not as passes.
+- **A reply can be at most 1 MB and must not be compressed.** Anything else counts as an error, not as a pass.
 - **Results are temporary.** They are lost when the free server restarts, so download the JSON. A scan is private unless you make it public, but anyone with its link can open it.
 
 ## Run it yourself

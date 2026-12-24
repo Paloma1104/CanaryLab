@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
+import gzip
 import socket
 
 import httpx
 import pytest
 import respx
 
-from app.scan.netguard import BlockedAddressError, PinnedHost, check_url, make_http_client
+from app.scan.netguard import (
+    MAX_RESPONSE_BYTES,
+    BlockedAddressError,
+    PinnedHost,
+    ResponseTooLargeError,
+    check_url,
+    make_http_client,
+)
 
 PUBLIC_IP = "93.184.215.14"
 
@@ -122,3 +130,46 @@ async def test_client_ignores_proxy_settings(monkeypatch) -> None:
     assert client.follow_redirects is False
     assert client.trust_env is False
     await client.aclose()
+
+
+class _Endless(httpx.AsyncByteStream):
+    """A body with no Content-Length that would never stop."""
+
+    def __init__(self) -> None:
+        self.sent = 0
+
+    async def __aiter__(self):
+        while True:
+            self.sent += 100_000
+            yield b"x" * 100_000
+
+
+@pytest.mark.parametrize("pinned", [PINNED, None])
+@respx.mock
+async def test_a_reply_over_the_limit_is_cut_off(pinned: PinnedHost | None) -> None:
+    body = _Endless()
+    respx.route().mock(return_value=httpx.Response(200, stream=body))
+    async with make_http_client(pinned) as client:
+        with pytest.raises(ResponseTooLargeError):
+            await client.post("https://m.example.com/", json={})
+    assert body.sent <= MAX_RESPONSE_BYTES + 100_000
+
+
+@respx.mock
+async def test_a_reply_at_the_limit_is_read() -> None:
+    respx.route().mock(return_value=httpx.Response(200, content=b"x" * MAX_RESPONSE_BYTES))
+    async with make_http_client(None) as client:
+        assert len((await client.get("https://m.example.com/")).content) == MAX_RESPONSE_BYTES
+
+
+@respx.mock
+async def test_compressed_replies_are_not_unpacked() -> None:
+    packed = gzip.compress(b"x" * 10 * MAX_RESPONSE_BYTES)
+    route = respx.route().mock(
+        return_value=httpx.Response(200, stream=httpx.ByteStream(packed),
+                                    headers={"Content-Encoding": "gzip"})
+    )
+    async with make_http_client(None) as client:
+        with pytest.raises(ResponseTooLargeError):
+            await client.get("https://m.example.com/")
+    assert route.calls.last.request.headers["accept-encoding"] == "identity"
