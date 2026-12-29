@@ -71,7 +71,8 @@ export function MethodPage() {
         <h2 className="font-pixel text-[11px] text-primary">Hardware &amp; Scope Limits</h2>
         <p className="text-text/90">
           All LLM inference executes on a single Kaggle GPU (<code>Tesla T4</code>, 15,360 MiB VRAM,{' '}
-          <code>CUDA_VISIBLE_DEVICES=0</code>, Ollama <code>0.40.24</code>, fixed{' '}
+          <code>CUDA_VISIBLE_DEVICES=0</code>, Ollama <code>0.40.25</code> for the
+          held-out runs and <code>0.40.24</code> for some earlier runs, fixed{' '}
           <code>num_ctx=8192</code>, temperature <code>0</code>, seed <code>1234</code>, 3
           repeats). This is a small, focused benchmark for student and indie developers—not a
           replacement for large benchmarks (BFCL, τ-bench, AgentDojo) or full red-teaming suites

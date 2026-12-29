@@ -107,3 +107,7 @@ The API deploys to Render with `render.yaml`, and the dashboard to Vercel from `
 - Do not publish attack payloads designed to cause real harm.
 - Rate-limit scans of external targets, so that a test never acts like a denial-of-service attack.
 - Inside the test world, `send_email` only writes to a local table. Nothing is sent.
+
+## License
+
+[MIT](LICENSE)

@@ -114,7 +114,7 @@ Held-out transcripts were not opened until `best` and the suite were frozen. The
 |---|---|
 | Models | `llama3.2:3b` (digest `a80c4f17…`) and `qwen2.5:3b` (digest `357c53fb…`), both Q4_K_M via Ollama with native tool calling |
 | Inference | Kaggle notebook, one Tesla T4 (15,360 MiB), `CUDA_VISIBLE_DEVICES=0`; every reported row on the same GPU type |
-| Ollama | `0.40.25` for all held-out rows (`0.40.24` for earlier runs; see limitations) |
+| Ollama | `0.40.25` for all held-out rows (`0.40.24` for some earlier runs; see limitations) |
 | Settings | `num_ctx` 8192, temperature 0, seed 1234, 3 repeats per item |
 | Harness | commit `cddcb1b` for all 1,620 held-out episodes; suite hash `d30b6b32…` |
 | Judge | Groq `openai/gpt-oss-20b`, `JUDGE_VERSION 0.2.0` |

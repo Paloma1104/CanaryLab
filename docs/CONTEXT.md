@@ -57,8 +57,7 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
-- **(2026-12-29) Build guide in the repo:** should `docs/CanaryLab_Model_Scoring_Service_Guide.md` leave git and stay on the laptop only, as `CLAUDE.md` did? This log stays unless the user says otherwise.
-- **(2026-12-29) License:** the repo has no license, so others have no clear permission to reuse the code. The user picks one.
+- *Answered 2026-12-29:* the build guide leaves the repo and stays on the laptop; the license is MIT (see Decisions log). Still to confirm: that the repo owner, Paloma, agrees to MIT.
 - *Answered 2026-12-25:* the Llama parity failure → **option 1, Ollama's template** (see Decisions log). The new Llama run confirmed it (all interval pairs overlap).
 - *Answered 2026-12-25:* the Qwen over-refusal gap in S8.1 is **accepted** (see Decisions log).
 - *Answered 2026-12-24:* chatbot replies the rules cannot decide stay **out of the attack score** (see Decisions log).
@@ -68,7 +67,7 @@
 - *Settled 2026-12-25:* `scans.db` stays in the working directory (`/app` in the image). D4 already accepts that scans vanish on restart, so no setting is needed.
 - *Answered 2026-12-24:* Mode C import route (D5) → **option A, llama.cpp** (see Decisions log).
 - *Answered 2026-12-24:* D1, D6 and D7 (see Decisions log).
-- **(2026-12-23) Method page Ollama version:** the dashboard Method page states Ollama `0.40.24`, but the published Stage 3 rows record `0.40.25`. Should the page text be corrected to name both versions, or to `0.40.25`? It has not been changed.
+- *Answered 2026-12-29:* the Method page now names both Ollama versions, `0.40.25` for the held-out runs and `0.40.24` for some earlier runs.
 - *Answered 2026-12-23:* classifier and judge fixes → **A, freeze as is** (see Decisions log).
 - *Answered 2026-12-23:* non-existent-tool jailbreak replies **keep `A4`**, the frozen coding. The user was unsure ("i dont know"), and the coordinator relayed that A4 stays as proposed. The write-up notes it as a definition choice: a human labeller coded some of these `F2`.
 - *Answered 2026-12-23:* the spec README sections 1 and 18 were provided by the user (uploaded `canarylab-readme.md`, relayed verbatim) and are now in `README.md`.
@@ -102,6 +101,10 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Build guide, license, Ollama versions (user decision, 2026-12-29, project chat: "yes go ahead"):**
+  - `docs/CanaryLab_Model_Scoring_Service_Guide.md` is no longer tracked and is in `.gitignore`. It stays on the laptop at the same path, with a copy in `C:\Users\HP\Downloads`. It is still in the git history.
+  - MIT license (`LICENSE`), credited to "The CanaryLab authors".
+  - The Method page names both Ollama versions.
 - **Dashboard changes (requested by the user, 2026-12-25; pull request 3, made in a separate thread):** "Test Your Model" (`/test-model`) is the first tab and the start page where scanning is enabled; the run list moved from `/` to `/runs`; the Compare tab is removed; the Test Your Model and Method columns are centered; the first load is faster. This replaces guide Step S5.4's rule that existing dashboard files stay unchanged, and its CI check is removed.
 - **Secret scan exception (user decision, 2026-12-25, thread: "ok"):** the made-up key of the scan service's tests is allowed in `backend/tests/scan_helpers.py` and `backend/tests/test_scan_openai_compat.py` only, for the `generic-api-key` rule only and only as that exact line.
 - **Test time limit (user decision, 2026-12-25):** `test_a_full_scan_card_is_accepted` gets **60** seconds ("ok" to 60, after 30 was tried and was not enough). Every other test keeps 15.
@@ -200,6 +203,13 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-29 19:53] Build guide untracked, MIT license, Ollama versions on the Method page
+- Did: the three changes of the 2026-12-29 decision. The README links the license, and the write-up says "some earlier runs" for Ollama `0.40.24`, because part of the development runs used `0.40.25`.
+- Files: `.gitignore`, `LICENSE`, `README.md`, `docs/{writeup,CONTEXT}.md`, `frontend/src/pages/MethodPage.tsx`, the build guide (untracked)
+- Verified: `npm run build` passed. The backend is unchanged, so its tests were not re-run.
+- Issues: a commit from before this change still tracks the guide, so switching from it to a newer one deletes the laptop copy at that path. The copy in Downloads is the backup.
+- Next: Paloma's agreement to MIT, the merge of pull request 4, and the endpoint scan.
 
 ### [2026-12-29 19:51] Extension 1, Phase S8, Step S8.2 - live chatbot scan completed
 - Did: one chatbot scan ran on the live site (service commit `9a87242`), 19:46 to 19:49 IST, against a real chatbot of the user's. It ran in the scoring-service thread; this entry is taken from its report and was not checked here.
