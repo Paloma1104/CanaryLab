@@ -1,4 +1,4 @@
-# CanaryLab dashboard image (Build Guide Rev 2, Phase 10).
+# CanaryLab dashboard image.
 # Stage 1 builds the Vite app; stage 2 serves the static files with nginx.
 FROM node:22-alpine AS build
 WORKDIR /app

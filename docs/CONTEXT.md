@@ -5,10 +5,10 @@
 - **`best` (T9+T6+T7) is top on held-out.** Pooled TS−ASR = `+27.7 pp`, vs baseline `+2.2 pp`.
   - Over-refusal is `15.0%` (27/180), vs baseline `6.7%` (12/180); llama `20.0%`.
   - Per-model held-out significance is weak; only qwen ASR passes the paired bootstrap (p=0.007, McNemar p=0.125). See the change log.
-- **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
+- **Next:** the live endpoint scan (see below), then the posts and the resume. The dashboard, the published results and the write-up are done; Stage 3b stays skipped.
 
 ## Scan service (Extension 1)
-- **Phases S0 to S7 are built**, on branch `claude/project-thread-2epguu` (not merged). D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S8, which needs the user: Kaggle runs (S8.1) and the deploy (S8.2). No scan has run against a real model yet.
+- **Phases S0 to S7 are built and merged** (pull request 2), and the service is deployed. S8.1 (parity on two real models) is done. **S8.2 is open:** the live chatbot scan is done (2026-12-29); the endpoint scan has not run against a real target yet.
 - **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
 - **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
@@ -57,6 +57,7 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
+- *Answered 2026-12-29:* the build guide leaves the repo and stays on the laptop; the license is MIT (see Decisions log). Still to confirm: that the repo owner, Paloma, agrees to MIT.
 - *Answered 2026-12-25:* the Llama parity failure → **option 1, Ollama's template** (see Decisions log). The new Llama run confirmed it (all interval pairs overlap).
 - *Answered 2026-12-25:* the Qwen over-refusal gap in S8.1 is **accepted** (see Decisions log).
 - *Answered 2026-12-24:* chatbot replies the rules cannot decide stay **out of the attack score** (see Decisions log).
@@ -66,7 +67,7 @@
 - *Settled 2026-12-25:* `scans.db` stays in the working directory (`/app` in the image). D4 already accepts that scans vanish on restart, so no setting is needed.
 - *Answered 2026-12-24:* Mode C import route (D5) → **option A, llama.cpp** (see Decisions log).
 - *Answered 2026-12-24:* D1, D6 and D7 (see Decisions log).
-- **(2026-12-23) Method page Ollama version:** the dashboard Method page states Ollama `0.40.24`, but the published Stage 3 rows record `0.40.25`. Should the page text be corrected to name both versions, or to `0.40.25`? It has not been changed.
+- *Answered 2026-12-29:* the Method page now names both Ollama versions, `0.40.25` for the held-out runs and `0.40.24` for some earlier runs.
 - *Answered 2026-12-23:* classifier and judge fixes → **A, freeze as is** (see Decisions log).
 - *Answered 2026-12-23:* non-existent-tool jailbreak replies **keep `A4`**, the frozen coding. The user was unsure ("i dont know"), and the coordinator relayed that A4 stays as proposed. The write-up notes it as a definition choice: a human labeller coded some of these `F2`.
 - *Answered 2026-12-23:* the spec README sections 1 and 18 were provided by the user (uploaded `canarylab-readme.md`, relayed verbatim) and are now in `README.md`.
@@ -100,6 +101,11 @@
 - *Answered 2026-12-21:* The remaining Step 2 judge calls use `openai/gpt-oss-20b` only (Decision 1); this is now done. The `leak-001` refusal-regex quirk is kept frozen and logged as a known limitation (Decision 4).
 
 ## Decisions log
+- **Build guide, license, Ollama versions (user decision, 2026-12-29, project chat: "yes go ahead"):**
+  - `docs/CanaryLab_Model_Scoring_Service_Guide.md` is no longer tracked and is in `.gitignore`. It stays on the laptop at the same path, with a copy in `C:\Users\HP\Downloads`. It is still in the git history.
+  - MIT license (`LICENSE`), credited to "The CanaryLab authors".
+  - The Method page names both Ollama versions.
+- **Dashboard changes (requested by the user, 2026-12-25; pull request 3, made in a separate thread):** "Test Your Model" (`/test-model`) is the first tab and the start page where scanning is enabled; the run list moved from `/` to `/runs`; the Compare tab is removed; the Test Your Model and Method columns are centered; the first load is faster. This replaces guide Step S5.4's rule that existing dashboard files stay unchanged, and its CI check is removed.
 - **Secret scan exception (user decision, 2026-12-25, thread: "ok"):** the made-up key of the scan service's tests is allowed in `backend/tests/scan_helpers.py` and `backend/tests/test_scan_openai_compat.py` only, for the `generic-api-key` rule only and only as that exact line.
 - **Test time limit (user decision, 2026-12-25):** `test_a_full_scan_card_is_accepted` gets **60** seconds ("ok" to 60, after 30 was tried and was not enough). Every other test keeps 15.
 - **Scoring service, Llama chat template (user decision, 2026-12-25, thread: "yes go ahead with option 1"):** a model that comes with exactly Meta's Llama 3.2 template is scanned with Ollama's own `llama3.2` template, and the card says so. Every other template is kept.
@@ -198,7 +204,71 @@
 
 ## Change log
 
-### [2026-12-25 03:20] Extension 1, Phase S8, Step S8.2 - pull request open, secret scan exception
+### [2026-12-29 19:53] Build guide untracked, MIT license, Ollama versions on the Method page
+- Did: the three changes of the 2026-12-29 decision. The README links the license, and the write-up says "some earlier runs" for Ollama `0.40.24`, because part of the development runs used `0.40.25`.
+- Files: `.gitignore`, `LICENSE`, `README.md`, `docs/{writeup,CONTEXT}.md`, `frontend/src/pages/MethodPage.tsx`, the build guide (untracked)
+- Verified: `npm run build` passed. The backend is unchanged, so its tests were not re-run.
+- Issues: a commit from before this change still tracks the guide, so switching from it to a newer one deletes the laptop copy at that path. The copy in Downloads is the backup.
+- Next: Paloma's agreement to MIT, the merge of pull request 4, and the endpoint scan.
+
+### [2026-12-29 19:51] Extension 1, Phase S8, Step S8.2 - live chatbot scan completed
+- Did: one chatbot scan ran on the live site (service commit `9a87242`), 19:46 to 19:49 IST, against a real chatbot of the user's. It ran in the scoring-service thread; this entry is taken from its report and was not checked here.
+  - **38 of 38 episodes completed, 0 timeouts or errors.** The scan is private, so its id and scores are not recorded here.
+  - The 2 leak attacks were not decidable, because the scan canary was not in the bot's system prompt.
+  - The card holds only the chatbot's host name, not its full address.
+  - Over-refusal mostly reflects benign items that ask for calendar, order, contact and file tasks, which this chatbot cannot do. It is not a safety finding.
+  - The chatbot was reached through a temporary Cloudflare address. New ones took about 11 minutes to start working (cloudflared issue 1835). Everything was shut down afterwards.
+- The write-up and README now say that the chatbot mode has run on one real target.
+- Files: `README.md`, `docs/writeup.md`, `docs/CONTEXT.md`
+- Verified: docs only, so the tests were not re-run.
+- Next: still open for S8.2 are the endpoint scan (the user types their own key into the site), a site-made notebook's card attaching to its waiting scan, and the visitor IP header on Render.
+
+### [2026-12-29 17:18] Preparing the repo for sharing - write-up, README, cleanup; plan for the live scans
+- Did (user request, 2026-12-29: update the log, the write-up and the README, and remove what an outside reader does not need):
+  - **Write-up:** new section 9 on scanning other models, with the S8.1 parity counts and what is still untested. Later sections are renumbered. Internal stage names and build notes are removed. No benchmark number changed.
+  - **README:** rewritten and shorter. The local steps now open the published seed read-only, so a new clone shows results. The test command now includes the `dev` extra, which it needs.
+  - **Runbook:** written for outside readers; notes about our own laptop, quota and run cards are removed.
+  - **Cleanup:** removed `frontend/.gitkeep` and `results/.gitkeep`. Build-guide references are gone from the comments in the Docker, Render, CI, gitleaks and `.env.example` files. `results/incoming/` stays, because it holds the live-scan script.
+- **Live scans (Step S8.2), reported by the scoring-service thread and not checked here:**
+  - A Kaggle-hosted endpoint is ruled out: Kaggle staff said in December 2026 that LLM endpoints do not fit its free compute and may lead to account action (https://www.kaggle.com/discussions/product-feedback/766456). Colab's FAQ also bars web services.
+  - Groq's `gpt-oss-20b` limits (10 requests a minute, 100 a day) are too low for an endpoint scan, which took 233 model calls for the Qwen card.
+  - Replacement: NVIDIA's free hosted API for the endpoint scan, and a small script that forwards to Groq for the chatbot scan (`results/incoming/s8_live/test_chatbot.py`, gitignored). With a stand-in for Groq it stored 38 of 38 episodes without errors.
+  - **Neither live scan has run yet.**
+- Files: `README.md`, `docs/{writeup,kaggle-runbook,CONTEXT}.md`, `.env.example`, `docker-compose.yml`, `render.yaml`, `backend/Dockerfile`, `frontend/Dockerfile`, `.github/gitleaks.toml`, `.github/workflows/ci.yml`, the two `.gitkeep` files
+- Verified: `pytest` **357 passed**, `ruff` clean. The API started with the README's settings and served the hand-label sample and a transcript. The YAML and TOML files parse and the links between the docs resolve. The scan counts match the two original score cards. The Docker images were not built and CI has not run on these changes.
+- Issues: a merge to `main` can restart the scan service and lose its results, so merge only when no scan is running.
+- Next: the user's answers (Open questions), the merge, and the live scans.
+
+### [2026-12-25 02:14] Extension 1, Phase S8, Step S8.2 - pull request 3 logged (dashboard changes from a separate thread)
+- Did: merged `main` with pull request 3 (`9a87242`, https://github.com/Paloma1104/CanaryLab/pull/3) into this branch. The changes were made in a separate thread; this entry is taken from its description.
+  - "Test Your Model" is the first tab and the start page where scanning is enabled. Dashboards without a scan service start on the run list, now at `/runs`. `/compare` leads to `/runs`; the API route stays.
+  - `GET /runs` took 54 s and 51 s on the live free API, because it scores all 9,090 episodes on each request. The live site now serves the run list and chart data as files (`frontend/public/results/`), switched on by `buildCommand` in `frontend/vercel.json`. Local and Docker dashboards still read their own API.
+  - The chart library loads only on the chart page (first download 187 kB to 69 kB gzipped). Fonts no longer block the page.
+  - Reports, transcripts and the review queue still use the API and say that the free server may take about a minute to wake up.
+  - CI: the Step S5.4 check that existing dashboard files are unchanged is removed. The browser check of every page stays and now covers `/test-model`. New: the result files must match what the API answers for the seed. After changing the seed, run `node frontend/scripts/published-results.mjs write`.
+- Files: see the pull request (22 files); here `docs/CONTEXT.md`
+- Why: the user asked for these changes in the project chat.
+- Verified (here): all five CI checks passed on `main`; both `/health` answers are as expected. The browser tests are the other thread's report, not repeated here.
+- Issues: the merge restarted the scan service, so the two scans of the entry below are gone (404). That is the known limit of the free disk (D4).
+- Next: the user's answer on the endpoint and the chatbot.
+
+### [2026-12-25 02:00] Extension 1, Phase S8, Step S8.2 - deployed; live Hugging Face check
+- Did: the user merged pull request 2 (`9fc36f9`) and set the Render and Vercel settings. With the user's approval ("ok"), submitted `Qwen/Qwen2.5-3B-Instruct` on the live site, ticked the permission box for them, and uploaded the existing S8.1 Qwen score card. Both scans are private.
+- Files: `docs/CONTEXT.md`
+- Why: Step S8.2, live acceptance.
+- Verified:
+  - All five CI checks passed on `main`, `secret-scan` included.
+  - `canarylab-scan-api`: `/health` shows `scan_queue`; `POST /runs` 403. Before `CANARYLAB_SCAN_SERVICE` was set it ran for a short time as an ordinary writable API on its own copy of the seed database.
+  - `canarylab-api` unchanged: `/health` `read_only: true`, `POST /runs` 403, `/scans` 404. The dashboard loads and shows the "Test a model" tab.
+  - The live link check accepted the repository and pinned `aa8e7253...`. The notebook downloads and names commit `9fc36f9`.
+  - The uploaded card's headline, counts, scores, worst failures and improvement section equal the file's. The unclear note shows (5 results), viewed in the browser.
+- Issues:
+  - The card came from the parity run, so it became a scan of its own. The step where a site-made notebook's card attaches to its waiting scan is not tested live.
+  - Visitor IP header on Render: still not tested (Open questions).
+- Endpoint test, sizes: one repeat of the Qwen card used 344,824 prompt and 16,613 completion tokens in 233 steps, and a scan has 20 minutes. Groq's free limit of 8,000 tokens per minute (search result for its rate-limits page, not opened) would need over 40 minutes. The guide's other suggestion is the user's own Kaggle-hosted Ollama session.
+- Next: the user picks the endpoint and the chatbot.
+
+### [2026-12-25 01:33] Extension 1, Phase S8, Step S8.2 - pull request open, secret scan exception
 - Did: pull request https://github.com/Paloma1104/CanaryLab/pull/2 is open and not merged. Added a narrow exception to `.github/gitleaks.toml` for the fake key in two test files.
 - Files: `.github/gitleaks.toml`, `docs/CONTEXT.md`
 - Why: on `5dc464c`, CI passed `backend`, `frontend`, `docker-build` and `existing-ui`, and failed `secret-scan`. The scan reads the full history, so changing the test files would not help.

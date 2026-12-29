@@ -1,4 +1,4 @@
-# CanaryLab API image (Build Guide Rev 2, Phases 10-11).
+# CanaryLab API image.
 # Build from the repo root:  docker build -f backend/Dockerfile .
 # Serves stored runs only: no Ollama and no secrets in the image.
 # Pattern follows the uv Docker guide (docs.astral.sh/uv/guides/integration/docker/).
@@ -26,10 +26,10 @@ COPY backend/app ./app
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked
 
-# Template of the self-run scan notebook (scoring service, Step S6.3).
+# Template of the self-run scan notebook.
 COPY kaggle/canarylab_model_scan.ipynb ./kaggle/canarylab_model_scan.ipynb
 
-# Published seed (Phase 12 export): results DB, gzipped transcripts, hand-label sample.
+# Published seed: results DB, gzipped transcripts, hand-label sample.
 # The read-only deploy (render.yaml) points CANARYLAB_DB_PATH and CANARYLAB_TRANSCRIPTS_DIR here.
 COPY results/canarylab_seed.db /app/seed/canarylab_seed.db
 COPY results/transcripts /app/seed/transcripts
