@@ -1,5 +1,5 @@
-# CanaryLab: API + dashboard (Build Guide Rev 2, Phase 10).
-# Serves stored runs only; no Ollama, no model runs (those happen on Kaggle).
+# CanaryLab: API + dashboard.
+# Serves stored runs only; no Ollama, no model runs.
 #
 #   docker compose up --build
 #   API:       http://localhost:8000/health

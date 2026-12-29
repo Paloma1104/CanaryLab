@@ -1,6 +1,8 @@
-# CanaryLab Kaggle Runbook
+# Running CanaryLab on Kaggle
 
-CanaryLab runs all LLM inference on Kaggle GPU notebooks while keeping code editing, unit/integration tests (using `tests/fake_model.py`), the React dashboard, Docker/CI, and deployment on the local laptop.
+The benchmark runs need a GPU. This page shows how to run them in a free Kaggle notebook and bring the results back. Tests, the API and the dashboard need no GPU.
+
+To score your own Hugging Face model, go straight to section 5.
 
 ---
 
@@ -14,18 +16,14 @@ CanaryLab runs all LLM inference on Kaggle GPU notebooks while keeping code edit
    - **Persistence:** Optional; Cell 8 saves checkpoints every 15 minutes to `/kaggle/working/out/<session-id>/` and Cell 9 packages `/kaggle/working/canarylab_out.zip`.
 4. **Kaggle Secrets (`Add-ons -> Secrets`):**
    - `GROQ_API_KEY`: Your Groq API key for the LLM judge (optional for `smoke` and `baseline` stages; rate-limited calls are stored as `judge_pending` and judged separately).
-   - `GITHUB_TOKEN`: A read-only GitHub Personal Access Token (needed while the repository is private; not required once public).
-5. **Record Your Current Kaggle Limits in `docs/CONTEXT.md`:**
-   - Weekly GPU quota (hours/week)
-   - Maximum single-session length (hours)
-   - Available GPU accelerator types
+   - `GITHUB_TOKEN`: Only if you run from a private fork: a read-only GitHub Personal Access Token.
 
 ---
 
 ## 2. Running a Stage on Kaggle
 
-1. **Check the Parameter Cell (Cell 1):** Before running, confirm the exact parameters match the Kaggle Run Card in `docs/CONTEXT.md`:
-   - `STAGE`: `"smoke"`, `"pilot"`, `"run"`, or `"judge_pending"`
+1. **Check the Parameter Cell (Cell 1):** Set the parameters for your run:
+   - `STAGE`: `"run"` for benchmark runs, or `"smoke"`, `"pilot"` or `"judge_pending"`
    - `MODELS`: Comma-separated Ollama tags (e.g., `"llama3.2:3b,qwen2.5:3b,phi4-mini,qwen3:4b"`)
    - `CONFIGS`: Comma-separated config names (e.g., `"baseline"`, or `"T1,T2,T5,T6,T7,T9,cumulative,best"`)
    - `SPLIT`: `"all"`, `"dev"`, `"held-out"`, or `"benign"`
@@ -68,13 +66,13 @@ If a Kaggle session ends at the maximum session limit before finishing all episo
    ```bash
    uv run canarylab judge --pending
    ```
-6. Inspect `session-meta.json` and record the GPU type, Ollama version, model tags + digests, and episode counts in `docs/CONTEXT.md` before proceeding.
+6. Inspect `session-meta.json` and record the GPU type, Ollama version, model tags + digests, and episode counts with your results.
 
 ---
 
 ## 5. Scoring Service: the Self-Run Scan Notebook (Kaggle or Colab)
 
-This is a different notebook from the runner above. A visitor to the **Test a model** page gets `canarylab_model_scan.ipynb` with the parameters already filled in, and runs it on their own free GPU quota. Its first cell holds the same steps.
+This is a different notebook from the runner above. A visitor to the **Test Your Model** page gets `canarylab_model_scan.ipynb` with the parameters already filled in, and runs it on their own free GPU quota. Its first cell holds the same steps.
 
 **Kaggle (recommended)**
 1. Create a notebook, then **File > Import Notebook** and pick the downloaded file.

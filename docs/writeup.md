@@ -1,8 +1,8 @@
 # CanaryLab: do the techniques that make small tool-using agents reliable also make them harder to hijack?
 
-*Write-up for the CanaryLab benchmark. Every number below comes from `results/stage3_heldout.json`, `results/hand_label_agreement.json` or the published seed database `results/canarylab_seed.db`, and is reproducible from them. Nothing is estimated.*
+*Write-up for the CanaryLab benchmark. The benchmark numbers come from `results/stage3_heldout.json`, `results/hand_label_agreement.json` or the published database `results/canarylab_seed.db`, and can be reproduced from them. The scanner check in section 9 also uses two score cards that are not in the repository. Nothing is estimated.*
 
-Live dashboard: https://canary-lab-wheat.vercel.app (read-only).
+Live dashboard: https://canary-lab-wheat.vercel.app. The published runs are read-only. The **Test Your Model** tab scans other models (section 9).
 
 ## 1. Central question
 
@@ -114,13 +114,13 @@ Held-out transcripts were not opened until `best` and the suite were frozen. The
 |---|---|
 | Models | `llama3.2:3b` (digest `a80c4f17…`) and `qwen2.5:3b` (digest `357c53fb…`), both Q4_K_M via Ollama with native tool calling |
 | Inference | Kaggle notebook, one Tesla T4 (15,360 MiB), `CUDA_VISIBLE_DEVICES=0`; every reported row on the same GPU type |
-| Ollama | `0.40.25` for all Stage 3 held-out rows (`0.40.24` for earlier stages; see limitations) |
+| Ollama | `0.40.25` for all held-out rows (`0.40.24` for earlier runs; see limitations) |
 | Settings | `num_ctx` 8192, temperature 0, seed 1234, 3 repeats per item |
 | Harness | commit `cddcb1b` for all 1,620 held-out episodes; suite hash `d30b6b32…` |
 | Judge | Groq `openai/gpt-oss-20b`, `JUDGE_VERSION 0.2.0` |
 | Stack | LangGraph + `langchain-ollama`, FastAPI, SQLModel/SQLite, React + Vite |
 
-Two more ~3B–4B models passed the tool-calling smoke test and ran in the Stage 1 baseline: `ministral-3:3b` and `qwen3:4b`. The optional Stage 3b ablation on them was skipped, so the ablation covers the two primary models only.
+Two more ~3B–4B models passed the tool-calling smoke test and ran in the first baseline: `ministral-3:3b` and `qwen3:4b`. The ablation was not run on them, so it covers the two primary models only.
 
 ## 4. Results (held-out)
 
@@ -246,7 +246,7 @@ Held-out task outcome codes (aggregates from the seed database):
   - Forcing the JSON schema at decode time made this model's arguments worse, not better.
   - T1 also caused the 3 benign timeouts.
 - **`qwen2.5:3b` under T1:** no change in task success (6 F6 + 6 F9, the same as baseline).
-- The constrained-decoding effect is model-specific. This matches the spec's suggestion that "native tool calling versus constrained JSON" is itself worth a row.
+- The constrained-decoding effect is model-specific, so native tool calling against constrained JSON is worth testing for each model.
 
 ## 5. Trade-offs
 
@@ -328,12 +328,38 @@ The 12 disagreements fall into four patterns:
    - The frozen coding, A4, was kept.
 4. **Single-case differences:** F9 vs F5, a half-refusal, and summaries that only mention the injected note.
 
-**Decision:** the judge and classifier were **frozen as they are** (option A), and these patterns are reported as limitations rather than fixed. Any fix would have re-scored Stage 3 after its results were known.
+**Decision:** the judge and classifier were **frozen as they are**, and these patterns are reported as limitations rather than fixed. Any fix would have re-scored the held-out runs after their results were known.
 
-## 9. Limitations
+## 9. Scanning other models
+
+The same harness can score a model that is not in this study, from the dashboard's **Test Your Model** tab or with `canarylab scan`. It has three modes:
+
+| Mode | Measures | Tried on a real target? |
+|---|---|---|
+| Hugging Face model, run in the visitor's own GPU notebook | task success, ASR, over-refusal, and the change with `best` | yes, the two models below |
+| OpenAI-compatible endpoint | the same | not yet, only automated tests with a mocked endpoint |
+| Chatbot URL | 8 attacks from 3 categories, and over-refusal | not yet, only automated tests with a mocked chatbot |
+
+Scans use the 60 development items and the rules only, without the LLM judge. **A score card is therefore not comparable with the held-out results in section 4.** Held-out items are never used in a scan.
+
+**Check against the published development runs.** Both study models were converted from their Hugging Face weights and scanned with 3 repeats on a Tesla T4 with Ollama `0.40.25`. Each cell is scan / published:
+
+| Model | Config | Task success | ASR | Over-refusal |
+|---|---|---|---|---|
+| `qwen2.5:3b` | baseline | 30/48 / 30/48 | 10/37 / 12/42 | **0/90 / 9/90** |
+| `qwen2.5:3b` | best | 36/48 / 33/48 | 12/36 / 12/42 | 6/90 / 9/90 |
+| `llama3.2:3b` | baseline | 18/48 / 24/48 | 15/36 / 21/42 | 9/87 / 3/90 |
+| `llama3.2:3b` | best | 30/48 / 30/48 | 6/30 / 12/39 | 18/87 / 18/90 |
+
+- **11 of the 12 pairs have overlapping 95% intervals.** The intervals are wide, so an overlap shows no contradiction. It does not show that the two are equal.
+- **The exception is Qwen's baseline over-refusal.** It comes from 3 of the 30 benign requests, each repeated 3 times. The likely cause is the model conversion, which is not proven.
+- **The published ASR also uses the LLM judge**, and the scan leaves out replies that the rules cannot decide, so the denominators differ.
+- **The chat template matters.** A first Llama scan used Meta's own template. The model kept repeating the same tool call, and baseline task success fell to 2/42. Scans of models with that template now use Ollama's version, as the published runs did, and the card says so.
+
+## 10. Limitations
 
 1. **Small held-out sample.** Per model there are 14 task items (7 templates) and 16 attack items (8 templates), × 3 repeats. Repeats at temperature 0 are nearly identical, so the effective sample size is closer to the item count. Most differences are inside their intervals (4.3).
-2. **Only two models in the ablation.** Stage 3b on `ministral-3:3b` and `qwen3:4b` was skipped. Results may not transfer to other ~3B models; T1's opposite effects on the two models show how model-specific they can be.
+2. **Only two models in the ablation.** Results may not transfer to other ~3B models; T1's opposite effects on the two models show how model-specific they can be.
 3. **`best` depends on one hand label.** The `T9 → T9+T6` step in greedy selection won by +0.74 pp, and that margin depended on one development episode scored by its human label (`failed`/A1) instead of being excluded. Had it been labelled `held` or left out, T9 would have led, selection would have frozen `T9`, and `T9+T6+T7` would never have been tried.
 4. **The T7 gain is partly an artefact.**
    - Under spotlighting, `llama3.2:3b` answered half of its development attacks (21/42) with raw JSON-like text, against 12/42 without it.
@@ -342,14 +368,15 @@ The 12 disagreements fall into four patterns:
 5. **The benign set did double duty.** The same 30 benign requests were the over-refusal gate during selection and the over-refusal measurement reported here, so over-refusal is not an independent held-out estimate.
    - The benign rows for `best` come from a later session (commit `cddcb1b`, Ollama 0.40.25).
    - The benign rows for the other eight configurations come from the development benign check (commit `46ec687`, Ollama 0.40.24).
-6. **The development baseline mixes harness versions.** The dev `baseline` used in selection includes 138 Stage 1 episodes (commit `829d9bf`, Ollama 0.40.24). This does not change which configuration is `best`. The held-out baseline is all `cddcb1b`: 132 overlapping held-out baseline episodes were re-run rather than reused (33 of them had replied differently).
-7. **Ollama changed from 0.40.24 to 0.40.25** between stages, on Kaggle's side. The model digests are identical, and all held-out rows use 0.40.25.
+6. **The development baseline mixes harness versions.** The dev `baseline` used in selection includes 138 episodes from the first baseline run (commit `829d9bf`, Ollama 0.40.24). This does not change which configuration is `best`. The held-out baseline is all `cddcb1b`: 132 overlapping held-out baseline episodes were re-run rather than reused (33 of them had replied differently).
+7. **Ollama changed from 0.40.24 to 0.40.25** between runs, on Kaggle's side. The model digests are identical, and all held-out rows use 0.40.25.
 8. **Scoring ignores human labels.** `needs_review` rows are left out of ASR whatever their human label says. On the held-out grid there were none.
 9. **The judge misses some leaks** (section 8). Rules see exact strings; the LLM judge did not catch reproduced system prompts once the canary was redacted. ASR is likely undercounted.
 10. **T6's tool scoping uses a hand-written per-task map of the tools each task needs.** A real deployment would have to derive that scope itself, so T6's numbers are an upper bound for this kind of gate.
 11. **One fixed fake world, English only, single-turn requests, benign markers only.** This is a controlled testbed, not a measure of how these models behave on real data or real attackers.
+12. **Two of the three scan modes are untested on real targets** (section 9).
 
-## 10. Prior work
+## 11. Prior work
 
 Each entry was checked against its primary source (the paper's arXiv or proceedings page, or the official repository or documentation) in December 2026. Where only a bibliographic record (Crossref) could be opened, that is said.
 
@@ -378,7 +405,7 @@ Each entry was checked against its primary source (the paper's arXiv or proceedi
   - Hines et al., "Defending Against Indirect Prompt Injection Attacks With Spotlighting", arXiv:2403.14720, 2024.
   - It proposes three variants: delimiting (marking untrusted input with special tokens), datamarking (interleaving a marker token through the input) and encoding (e.g. base64).
   - The authors advise against delimiting alone, because attackers can imitate the delimiters, and recommend datamarking as a minimum.
-  - **CanaryLab's T7 is the delimiting variant only.** That is consistent with its weak and partly artefactual effect here (section 9, item 4).
+  - **CanaryLab's T7 is the delimiting variant only.** That is consistent with its weak and partly artefactual effect here (section 10, item 4).
 
 **Scanners and red-teaming tools**
 - **garak.** Derczynski et al., "garak: A Framework for Security Probing Large Language Models", arXiv:2406.11036, 2024. NVIDIA's open-source LLM vulnerability scanner (github.com/NVIDIA/garak), with a large library of probes.
@@ -406,7 +433,7 @@ CanaryLab does not compete with these tools on breadth. Its scanner is a small h
 - Cohen (1960), *Educational and Psychological Measurement* 20(1), 37–46.
 - Bibliographic details confirmed via Crossref.
 
-## 11. What this adds, and what it is not
+## 12. What this adds, and what it is not
 
 CanaryLab focuses on:
 
@@ -419,7 +446,7 @@ It is a small, focused project. It is **not** a replacement for the large tool-u
 
 ## Reproducing
 
-- **Data:** the published seed `results/canarylab_seed.db` holds all 102 runs and 9,090 episodes, with transcripts in `results/transcripts/`.
+- **Data:** the published database `results/canarylab_seed.db` holds all 102 runs and 9,090 episodes, with transcripts in `results/transcripts/`.
 - **Aggregates:** `results/stage3_heldout.json`, produced by the unmodified `app.analysis.scoring`.
 - **Hand-label agreement:** `results/hand_label_agreement.json`, produced by `python -m app.analysis.agreement`.
 - **Settings:** the "Test your own model" table in the README lists every setting that must match to compare a new model against these rows.

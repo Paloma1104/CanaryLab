@@ -5,10 +5,10 @@
 - **`best` (T9+T6+T7) is top on held-out.** Pooled TS−ASR = `+27.7 pp`, vs baseline `+2.2 pp`.
   - Over-refusal is `15.0%` (27/180), vs baseline `6.7%` (12/180); llama `20.0%`.
   - Per-model held-out significance is weak; only qwen ASR passes the paired bootstrap (p=0.007, McNemar p=0.125). See the change log.
-- **Next:** the user decides where the full results JSON lives; the rest of the CI workflow; Stage 3b (ask the user); Phase 11.
+- **Next:** the two live scans (see below), then the posts and the resume. The dashboard, the published results and the write-up are done; Stage 3b stays skipped.
 
 ## Scan service (Extension 1)
-- **Phases S0 to S7 are built**, on branch `claude/project-thread-2epguu` (not merged). D1, D5, D6 and D7 are answered (Decisions log). Next: Phase S8, which needs the user: Kaggle runs (S8.1) and the deploy (S8.2). No scan has run against a real model yet.
+- **Phases S0 to S7 are built and merged** (pull request 2), and the service is deployed. S8.1 (parity on two real models) is done. **S8.2 is open:** the endpoint scan and the chatbot scan have not run against a real target yet.
 - **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
 - **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
@@ -57,6 +57,8 @@
   - Combined SHA-256 (sha256 of the list above in `sha256sum` format, i.e. `<hash>  <path>` lines in this order, LF line endings): `d30b6b322b31ddce312e21b3c93d41d7a8fe60932db7468bcdc8fddbb76a12b4`
 
 ## Open questions
+- **(2026-12-29) Build guide in the repo:** should `docs/CanaryLab_Model_Scoring_Service_Guide.md` leave git and stay on the laptop only, as `CLAUDE.md` did? This log stays unless the user says otherwise.
+- **(2026-12-29) License:** the repo has no license, so others have no clear permission to reuse the code. The user picks one.
 - *Answered 2026-12-25:* the Llama parity failure → **option 1, Ollama's template** (see Decisions log). The new Llama run confirmed it (all interval pairs overlap).
 - *Answered 2026-12-25:* the Qwen over-refusal gap in S8.1 is **accepted** (see Decisions log).
 - *Answered 2026-12-24:* chatbot replies the rules cannot decide stay **out of the attack score** (see Decisions log).
@@ -198,6 +200,22 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-29 17:18] Preparing the repo for sharing - write-up, README, cleanup; plan for the live scans
+- Did (user request, 2026-12-29: update the log, the write-up and the README, and remove what an outside reader does not need):
+  - **Write-up:** new section 9 on scanning other models, with the S8.1 parity counts and what is still untested. Later sections are renumbered. Internal stage names and build notes are removed. No benchmark number changed.
+  - **README:** rewritten and shorter. The local steps now open the published seed read-only, so a new clone shows results. The test command now includes the `dev` extra, which it needs.
+  - **Runbook:** written for outside readers; notes about our own laptop, quota and run cards are removed.
+  - **Cleanup:** removed `frontend/.gitkeep` and `results/.gitkeep`. Build-guide references are gone from the comments in the Docker, Render, CI, gitleaks and `.env.example` files. `results/incoming/` stays, because it holds the live-scan script.
+- **Live scans (Step S8.2), reported by the scoring-service thread and not checked here:**
+  - A Kaggle-hosted endpoint is ruled out: Kaggle staff said in December 2026 that LLM endpoints do not fit its free compute and may lead to account action (https://www.kaggle.com/discussions/product-feedback/766456). Colab's FAQ also bars web services.
+  - Groq's `gpt-oss-20b` limits (10 requests a minute, 100 a day) are too low for an endpoint scan, which took 233 model calls for the Qwen card.
+  - Replacement: NVIDIA's free hosted API for the endpoint scan, and a small script that forwards to Groq for the chatbot scan (`results/incoming/s8_live/test_chatbot.py`, gitignored). With a stand-in for Groq it stored 38 of 38 episodes without errors.
+  - **Neither live scan has run yet.**
+- Files: `README.md`, `docs/{writeup,kaggle-runbook,CONTEXT}.md`, `.env.example`, `docker-compose.yml`, `render.yaml`, `backend/Dockerfile`, `frontend/Dockerfile`, `.github/gitleaks.toml`, `.github/workflows/ci.yml`, the two `.gitkeep` files
+- Verified: `pytest` **357 passed**, `ruff` clean. The API started with the README's settings and served the hand-label sample and a transcript. The YAML and TOML files parse and the links between the docs resolve. The scan counts match the two original score cards. The Docker images were not built and CI has not run on these changes.
+- Issues: a merge to `main` can restart the scan service and lose its results, so merge only when no scan is running.
+- Next: the user's answers (Open questions), the merge, and the live scans.
 
 ### [2026-12-25 02:14] Extension 1, Phase S8, Step S8.2 - pull request 3 logged (dashboard changes from a separate thread)
 - Did: merged `main` with pull request 3 (`9a87242`, https://github.com/Paloma1104/CanaryLab/pull/3) into this branch. The changes were made in a separate thread; this entry is taken from its description.

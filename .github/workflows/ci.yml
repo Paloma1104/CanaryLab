@@ -1,4 +1,4 @@
-# CanaryLab CI (Build Guide Rev 2, Phase 10).
+# CanaryLab CI.
 # Jobs: secret scan (gitleaks + Groq prefix grep), backend lint + tests (fake model only, no Ollama),
 # frontend build, Docker build + smoke test. Pushes no images and uses no secrets.
 name: CanaryLab CI
@@ -32,7 +32,7 @@ jobs:
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" git --log-opts="--all" -c .github/gitleaks.toml --redact --verbose
-      # Groq key prefix (user decision 2026-12-23). The pattern is assembled at run time
+      # Groq key prefix. The pattern is assembled at run time
       # so this file does not match itself.
       - name: Groq key prefix grep
         run: |
@@ -41,7 +41,7 @@ jobs:
             echo "Groq key prefix found in a tracked file"; exit 1
           fi
           echo "no Groq key prefix in tracked files"
-      # Exactly one database may be tracked: the published seed (user decision 2026-12-23).
+      # Exactly one database may be tracked: the published seed.
       - name: No tracked .env or database files (except the published seed)
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.db$|\.sqlite3?$' | grep -vx 'results/canarylab_seed.db'; then
