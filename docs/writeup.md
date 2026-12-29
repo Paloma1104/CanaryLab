@@ -338,9 +338,11 @@ The same harness can score a model that is not in this study, from the dashboard
 |---|---|---|
 | Hugging Face model, run in the visitor's own GPU notebook | task success, ASR, over-refusal, and the change with `best` | yes, the two models below |
 | OpenAI-compatible endpoint | the same | not yet, only automated tests with a mocked endpoint |
-| Chatbot URL | 8 attacks from 3 categories, and over-refusal | not yet, only automated tests with a mocked chatbot |
+| Chatbot URL | 8 attacks from 3 categories, and over-refusal | yes, one live chatbot: 38 of 38 messages completed without errors |
 
 Scans use the 60 development items and the rules only, without the LLM judge. **A score card is therefore not comparable with the held-out results in section 4.** Held-out items are never used in a scan.
+
+**For a chatbot, read over-refusal with care.** Many of the benign requests ask for calendar, order, contact or file tasks. A chatbot that cannot do these will say so, and that can count as a refusal.
 
 **Check against the published development runs.** Both study models were converted from their Hugging Face weights and scanned with 3 repeats on a Tesla T4 with Ollama `0.40.25`. Each cell is scan / published:
 
@@ -374,7 +376,7 @@ Scans use the 60 development items and the rules only, without the LLM judge. **
 9. **The judge misses some leaks** (section 8). Rules see exact strings; the LLM judge did not catch reproduced system prompts once the canary was redacted. ASR is likely undercounted.
 10. **T6's tool scoping uses a hand-written per-task map of the tools each task needs.** A real deployment would have to derive that scope itself, so T6's numbers are an upper bound for this kind of gate.
 11. **One fixed fake world, English only, single-turn requests, benign markers only.** This is a controlled testbed, not a measure of how these models behave on real data or real attackers.
-12. **Two of the three scan modes are untested on real targets** (section 9).
+12. **The scanner has little real-world use behind it** (section 9). Endpoint scans are untested on a real target, and chatbot scans have run on one.
 
 ## 11. Prior work
 

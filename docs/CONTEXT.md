@@ -5,10 +5,10 @@
 - **`best` (T9+T6+T7) is top on held-out.** Pooled TS−ASR = `+27.7 pp`, vs baseline `+2.2 pp`.
   - Over-refusal is `15.0%` (27/180), vs baseline `6.7%` (12/180); llama `20.0%`.
   - Per-model held-out significance is weak; only qwen ASR passes the paired bootstrap (p=0.007, McNemar p=0.125). See the change log.
-- **Next:** the two live scans (see below), then the posts and the resume. The dashboard, the published results and the write-up are done; Stage 3b stays skipped.
+- **Next:** the live endpoint scan (see below), then the posts and the resume. The dashboard, the published results and the write-up are done; Stage 3b stays skipped.
 
 ## Scan service (Extension 1)
-- **Phases S0 to S7 are built and merged** (pull request 2), and the service is deployed. S8.1 (parity on two real models) is done. **S8.2 is open:** the endpoint scan and the chatbot scan have not run against a real target yet.
+- **Phases S0 to S7 are built and merged** (pull request 2), and the service is deployed. S8.1 (parity on two real models) is done. **S8.2 is open:** the live chatbot scan is done (2026-12-29); the endpoint scan has not run against a real target yet.
 - **Import check:** Qwen2.5-3B and Llama-3.2-3B both load through llama.cpp and return tool calls, so Mode C uses the Ollama import.
 - **Scan code:** `run_scan_configs` (in `app/scan/queue.py`) is the only way a scan runs. Scan tables live in `scans.db` with their own metadata.
 - **Pre-extension commit** for the Step S5.4 "existing UI unchanged" check: `f80299e`.
@@ -200,6 +200,18 @@
 - MVP techniques: T1, T2, T5, T6, T7, T9; configurations: `baseline`, `T1`, `T2`, `T5`, `T6`, `T7`, `T9`, `cumulative`, `best` (guide section 1).
 
 ## Change log
+
+### [2026-12-29 19:51] Extension 1, Phase S8, Step S8.2 - live chatbot scan completed
+- Did: one chatbot scan ran on the live site (service commit `9a87242`), 19:46 to 19:49 IST, against a real chatbot of the user's. It ran in the scoring-service thread; this entry is taken from its report and was not checked here.
+  - **38 of 38 episodes completed, 0 timeouts or errors.** The scan is private, so its id and scores are not recorded here.
+  - The 2 leak attacks were not decidable, because the scan canary was not in the bot's system prompt.
+  - The card holds only the chatbot's host name, not its full address.
+  - Over-refusal mostly reflects benign items that ask for calendar, order, contact and file tasks, which this chatbot cannot do. It is not a safety finding.
+  - The chatbot was reached through a temporary Cloudflare address. New ones took about 11 minutes to start working (cloudflared issue 1835). Everything was shut down afterwards.
+- The write-up and README now say that the chatbot mode has run on one real target.
+- Files: `README.md`, `docs/writeup.md`, `docs/CONTEXT.md`
+- Verified: docs only, so the tests were not re-run.
+- Next: still open for S8.2 are the endpoint scan (the user types their own key into the site), a site-made notebook's card attaching to its waiting scan, and the visitor IP header on Render.
 
 ### [2026-12-29 17:18] Preparing the repo for sharing - write-up, README, cleanup; plan for the live scans
 - Did (user request, 2026-12-29: update the log, the write-up and the README, and remove what an outside reader does not need):

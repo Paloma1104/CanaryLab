@@ -37,7 +37,7 @@ uv run canarylab scan --base-url http://localhost:11434/v1 --model my-model
 | An OpenAI-compatible endpoint | CanaryLab calls it directly |
 | A chatbot URL | CanaryLab sends attacks and harmless requests only |
 
-The Hugging Face route has been checked with two real models. The endpoint and chatbot routes have only been tested against mocks so far.
+The Hugging Face route has been checked with two real models. The chatbot route has completed one live scan. The endpoint route has only been tested against mocks so far.
 
 A scan is a quick check on 60 development items and is not comparable with the results above. See [the scan guide](docs/scan-service.md), or [use it as a CI gate](docs/ci-gate.md).
 
